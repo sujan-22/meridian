@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@apollo/client/react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +12,8 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
-import {
-    PreferencesDocument,
-    UpdatePreferencesDocument,
-    type PreferencesFieldsFragment,
-} from "@/gql/graphql";
+import type { PreferencesFieldsFragment } from "@/gql/graphql";
+import { useSavePreferences } from "@/hooks/use-preferences";
 import { formatMinutesAsHours } from "@/lib/duration";
 import { cn } from "@/lib/utils";
 
@@ -60,13 +56,7 @@ export function PreferencesForm({
 
     const [error, setError] = useState<string | null>(null);
 
-    const [updatePreferences, { loading }] = useMutation(
-        UpdatePreferencesDocument,
-        {
-            refetchQueries: [PreferencesDocument],
-            awaitRefetchQueries: true,
-        },
-    );
+    const { save, loading } = useSavePreferences();
 
     async function handleSubmit(event: React.FormEvent) {
         event.preventDefault();
@@ -94,17 +84,13 @@ export function PreferencesForm({
         }
 
         try {
-            await updatePreferences({
-                variables: {
-                    input: {
-                        weekStartsOn: Number(weekStartsOn),
-                        showWeekend,
-                        dayStartHour: Number(dayStartHour),
-                        dayEndHour: Number(dayEndHour),
-                        dailyTargetMinutes: Math.round(daily * 60),
-                        weeklyTargetMinutes: Math.round(weekly * 60),
-                    },
-                },
+            await save({
+                weekStartsOn: Number(weekStartsOn),
+                showWeekend,
+                dayStartHour: Number(dayStartHour),
+                dayEndHour: Number(dayEndHour),
+                dailyTargetMinutes: Math.round(daily * 60),
+                weeklyTargetMinutes: Math.round(weekly * 60),
             });
 
             toast.add({ title: "Settings saved", type: "success" });

@@ -12,13 +12,16 @@
  */
 
 import type {
+    CreateTimeEntryInput,
     TimeEntryFieldsFragment,
     UpdateTimeEntryInput,
 } from "@/gql/graphql";
 
 import { splitBillableMinutes, toQuarterMinutes } from "./duration";
 
-type Project = TimeEntryFieldsFragment["project"];
+export type EntryProject = TimeEntryFieldsFragment["project"];
+
+type Project = EntryProject;
 
 /**
  * As much of a project as a caller happens to hold.
@@ -121,4 +124,58 @@ export function optimisticEntry(
         unbillableMinutes: split.unbillableMinutes,
         project: mergeProject(entry.project, project),
     };
+}
+
+/**
+ * A whole entry for something that does not exist yet.
+ *
+ * `id` only has to be unique until the server answers with the real one. The
+ * type names are spelled out because nothing here came from the cache, and
+ * without them the entry could not be stored as one.
+ */
+export function newEntry(
+    id: string,
+    input: CreateTimeEntryInput,
+    project: Project,
+): TimeEntryFieldsFragment {
+    const client = {
+        __typename: "Client",
+        id: project.client.id,
+        name: project.client.name,
+        shortName: project.client.shortName,
+    };
+
+    const blank = {
+        __typename: "TimeEntry",
+        id,
+        description: input.description,
+        ticketNumber: input.ticketNumber ?? null,
+        billingType: input.billingType ?? project.defaultBillingType,
+        kind: input.kind ?? ("WORK" as const),
+        unbillablePercent: input.unbillablePercent ?? 0,
+        startedAt: input.startedAt,
+        endedAt: input.endedAt,
+        durationSeconds: null,
+        elapsedSeconds: 0,
+        isRunning: false,
+        timesheetDurationMinutes: null,
+        billedMinutes: 0,
+        timesheetEnteredAt: null,
+        nonBillableEnteredAt: null,
+        billableMinutes: 0,
+        unbillableMinutes: 0,
+        project: {
+            __typename: "Project",
+            id: project.id,
+            name: project.name,
+            color: project.color,
+            defaultBillingType: project.defaultBillingType,
+            polarisTask: project.polarisTask,
+            polarisMeetingTask: project.polarisMeetingTask,
+            client,
+        },
+    };
+
+    // The same arithmetic an edit goes through, so the totals agree.
+    return optimisticEntry(blank, {});
 }

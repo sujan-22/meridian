@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import {
     addWeeks,
@@ -22,13 +22,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useViewerId } from "@/components/layout/viewer";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { EntryDialog, type EntryDraft } from "@/components/timer/entry-dialog";
 import { useEntryActions } from "@/components/timer/use-entry-actions";
 import { CalendarReconnect } from "@/components/week/calendar-reconnect";
 import { WeekCalendar, ZOOM_LEVELS } from "@/components/week/week-calendar";
 import { useToday } from "@/hooks/use-clock";
-import { usePreferences } from "@/hooks/use-preferences";
+import { usePreferences, useSavePreferences } from "@/hooks/use-preferences";
 import {
     CalendarEventsDocument,
     CalendarStatusDocument,
@@ -38,32 +39,49 @@ import {
     ProjectsDocument,
     PromoteCalendarEventDocument,
     SyncCalendarDocument,
-    UpdatePreferencesDocument,
     type CalendarEventFieldsFragment,
     type TimeEntryFieldsFragment,
 } from "@/gql/graphql";
 import { weekRange, type WeekStartsOn } from "@/lib/dates";
 import { entryBilledMinutes, formatMinutesAsHours } from "@/lib/duration";
+import {
+    addEntryToCache,
+    isPendingId,
+    pendingId,
+    removeFromCache,
+} from "@/lib/entry-cache";
+import { rememberLastWeek, restoreLastWeek } from "@/lib/last-week";
+import { newEntry } from "@/lib/optimistic-entry";
+import { detectProjectId } from "@/lib/parse-entry";
+import { canSplitAround } from "@/lib/split-entry";
 import { cn } from "@/lib/utils";
 
 export function WeekView() {
     const today = useToday();
     const { preferences } = usePreferences();
+    const client = useApolloClient();
+    const viewerId = useViewerId();
+
+    // After hydration rather than during it: the server drew this page
+    // knowing nothing, and the first client render has to agree with it.
+    useLayoutEffect(() => {
+        if (viewerId) {
+            restoreLastWeek(client, viewerId);
+        }
+    }, [client, viewerId]);
 
     const [weekOffset, setWeekOffset] = useState(0);
     const [settingsOpen, setSettingsOpen] = useState(false);
 
     // Zoom is stored rather than local state, so it survives a refresh.
-    const [savePreferences] = useMutation(UpdatePreferencesDocument, {
-        refetchQueries: [PreferencesDocument],
-    });
+    const { save: savePreferences } = useSavePreferences();
 
     const zoom = clampZoom(preferences.calendarZoom);
 
     const changeZoom = (next: number) => {
-        void savePreferences({
-            variables: { input: { calendarZoom: clampZoom(next) } },
-        });
+        savePreferences({ calendarZoom: clampZoom(next) }).catch(
+            (error: unknown) => reportFailure("save the zoom", error),
+        );
     };
 
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -88,7 +106,7 @@ export function WeekView() {
         skip: !range,
     });
 
-    const { updateEntry, deleteEntry } = useEntryActions();
+    const { updateEntry, deleteEntry, splitEntry } = useEntryActions();
 
     const calendarStatus = useQuery(CalendarStatusDocument);
 
@@ -103,7 +121,48 @@ export function WeekView() {
         ? { from: range.from.toISOString(), to: range.to.toISOString() }
         : { from: "", to: "" };
 
-    const client = useApolloClient();
+    // What is on screen for the current week is what the next visit opens
+    // with. An entry still waiting for its id is not worth remembering.
+    const entriesData = entriesQuery.data;
+    const eventsData = calendarQuery.data;
+    const projectsData = projectsQuery.data;
+    const { from: rangeFrom, to: rangeTo } = rangeVariables;
+
+    useEffect(() => {
+        const stored = client.readQuery({ query: PreferencesDocument });
+
+        if (
+            weekOffset !== 0 ||
+            !viewerId ||
+            !stored ||
+            !entriesData ||
+            !eventsData ||
+            !projectsData ||
+            entriesData.entries.some((entry) => isPendingId(entry.id))
+        ) {
+            return;
+        }
+
+        rememberLastWeek({
+            owner: viewerId,
+            range: { from: rangeFrom, to: rangeTo },
+            preferences: stored,
+            projects: projectsData,
+            entries: entriesData,
+            events: eventsData,
+        });
+    }, [
+        client,
+        viewerId,
+        weekOffset,
+        rangeFrom,
+        rangeTo,
+        // Read from the cache above, but this is what says it has changed.
+        preferences,
+        entriesData,
+        eventsData,
+        projectsData,
+    ]);
 
     // Once this week is on screen, the weeks either side are loaded into the
     // cache in the background, so paging forward or back draws immediately
@@ -143,20 +202,8 @@ export function WeekView() {
     // already on screen; the lane and the grid update when the data arrives.
     const [syncCalendar] = useMutation(SyncCalendarDocument);
 
-    const [promoteEvent] = useMutation(PromoteCalendarEventDocument, {
-        // Promoting makes an entry and marks the meeting, so both move.
-        refetchQueries: [
-            { query: CalendarEventsDocument, variables: rangeVariables },
-            { query: EntriesDocument, variables: rangeVariables },
-        ],
-    });
-
-    const [dismissEvent] = useMutation(DismissCalendarEventDocument, {
-        // Hiding a meeting touches nothing the grid is showing.
-        refetchQueries: [
-            { query: CalendarEventsDocument, variables: rangeVariables },
-        ],
-    });
+    const [promoteEvent] = useMutation(PromoteCalendarEventDocument);
+    const [dismissEvent] = useMutation(DismissCalendarEventDocument);
 
     /**
      * There is no background worker, so opening a week is what makes its
@@ -282,6 +329,115 @@ export function WeekView() {
         setPrefill(null);
         setDialogDay(startOfDay(new Date(entry.startedAt)));
         setDialogOpen(true);
+    }
+
+    /** The work a meeting sits on top of, and could be split around. */
+    function workUnder(from: Date, to: Date): TimeEntryFieldsFragment[] {
+        // Read when asked rather than from this render: the offer to split
+        // stays up for a while, and the week can change underneath it.
+        const week = client.readQuery({
+            query: EntriesDocument,
+            variables: rangeVariables,
+        });
+
+        return (week?.entries ?? []).filter(
+            (entry) =>
+                entry.kind === "WORK" &&
+                !isPendingId(entry.id) &&
+                canSplitAround(entry, from, to),
+        );
+    }
+
+    function splitAround(from: Date, to: Date) {
+        for (const entry of workUnder(from, to)) {
+            void splitEntry(entry, from, to);
+        }
+    }
+
+    /**
+     * Adds a meeting to the day, drawn straight away.
+     *
+     * The project is guessed exactly as the server will choose it: the one the
+     * title names, or the default from Settings. With neither there is nothing
+     * to draw, and the server's refusal says what to do about it.
+     *
+     * Work already logged across the meeting is left alone, since the hour may
+     * really have held both - but the offer to split it is made, because doing
+     * that by hand means shortening one entry and retyping another.
+     */
+    async function acceptMeeting(event: CalendarEventFieldsFragment) {
+        const projectId =
+            detectProjectId(
+                event.title,
+                projects.map(({ id, name }) => ({ id, name })),
+            ) ?? calendarStatus.data?.calendarStatus.defaultProjectId;
+
+        const project = projects.find(({ id }) => id === projectId);
+
+        try {
+            await promoteEvent({
+                variables: { id: event.id },
+                optimisticResponse: project && {
+                    promoteCalendarEvent: newEntry(
+                        pendingId(),
+                        {
+                            projectId: project.id,
+                            description: event.title,
+                            billingType: "NON_BILLABLE",
+                            kind: "MEETING",
+                            startedAt: event.startsAt,
+                            endedAt: event.endsAt,
+                        },
+                        project,
+                    ),
+                },
+                update: (cache, { data }) => {
+                    if (!data) {
+                        return;
+                    }
+
+                    addEntryToCache(cache, data.promoteCalendarEvent);
+
+                    cache.modify({
+                        id: cache.identify(event),
+                        fields: { isPromoted: () => true },
+                    });
+                },
+            });
+        } catch (error) {
+            reportFailure("add that meeting", error);
+
+            return;
+        }
+
+        const from = new Date(event.startsAt);
+        const to = new Date(event.endsAt);
+
+        if (workUnder(from, to).length === 0) {
+            return;
+        }
+
+        const offer = toast.add({
+            title: "Added on top of other work",
+            description: "That time now counts twice.",
+            type: "info",
+            timeout: 12_000,
+            actionProps: {
+                children: "Split around it",
+                onClick: () => {
+                    toast.close(offer);
+                    splitAround(from, to);
+                },
+            },
+        });
+    }
+
+    function hideMeeting(event: CalendarEventFieldsFragment) {
+        dismissEvent({
+            variables: { id: event.id },
+            optimisticResponse: { dismissCalendarEvent: true },
+            update: (cache) => removeFromCache(cache, "calendarEvents", event),
+        }).catch((error: unknown) => reportFailure("hide that meeting", error));
     }
 
     const toTime = (minute: number) =>
@@ -431,23 +587,8 @@ export function WeekView() {
                         days={days}
                         dailyTargetMinutes={dailyTarget}
                         eventsByDay={eventsByDay}
-                        onPromoteEvent={(event) => {
-                            void promoteEvent({
-                                variables: { id: event.id },
-                            }).catch((error: unknown) => {
-                                toast.add({
-                                    title: "Could not add that meeting",
-                                    description:
-                                        error instanceof Error
-                                            ? error.message
-                                            : undefined,
-                                    type: "error",
-                                });
-                            });
-                        }}
-                        onDismissEvent={(event) => {
-                            void dismissEvent({ variables: { id: event.id } });
-                        }}
+                        onPromoteEvent={(event) => void acceptMeeting(event)}
+                        onDismissEvent={hideMeeting}
                         entriesByDay={entriesByDay}
                         hourHeight={ZOOM_LEVELS[zoom].hourHeight}
                         tickMinutes={ZOOM_LEVELS[zoom].tickMinutes}
@@ -457,6 +598,22 @@ export function WeekView() {
                         onEditEntry={openEntry}
                         onDuplicateEntry={duplicateEntry}
                         onDeleteEntry={(entry) => void deleteEntry(entry)}
+                        canSplitAround={(meeting) =>
+                            meeting.kind === "MEETING" &&
+                            meeting.endedAt != null &&
+                            workUnder(
+                                new Date(meeting.startedAt),
+                                new Date(meeting.endedAt),
+                            ).length > 0
+                        }
+                        onSplitAround={(meeting) => {
+                            if (meeting.endedAt) {
+                                splitAround(
+                                    new Date(meeting.startedAt),
+                                    new Date(meeting.endedAt),
+                                );
+                            }
+                        }}
                         onSelectSlot={openSlot}
                         onSelectRange={openRange}
                         onMoveEntry={(entry, startedAt, endedAt) =>
@@ -477,6 +634,15 @@ export function WeekView() {
                     day={dialogDay}
                     entry={editing}
                     initial={prefill}
+                    onReopen={(draft) => {
+                        // Held from when the form was sent, so this is the
+                        // entry and day it was about, not whatever has been
+                        // opened since.
+                        setEditing(editing);
+                        setDialogDay(dialogDay);
+                        setPrefill(draft);
+                        setDialogOpen(true);
+                    }}
                 />
             )}
 
@@ -528,6 +694,14 @@ function WeekTotal({ trackedMinutes, targetMinutes }: WeekTotalProps) {
             </div>
         </div>
     );
+}
+
+function reportFailure(action: string, error: unknown) {
+    toast.add({
+        title: `Could not ${action}`,
+        description: error instanceof Error ? error.message : undefined,
+        type: "error",
+    });
 }
 
 function clampZoom(level: number): number {

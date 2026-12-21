@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Copy, Pencil, Trash2, Users } from "lucide-react";
+import {
+    Copy,
+    Pencil,
+    SquareSplitVertical,
+    Trash2,
+    Users,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { TimeEntryFieldsFragment } from "@/gql/graphql";
@@ -22,6 +28,8 @@ interface EntryPopoverProps {
     onEdit: (entry: TimeEntryFieldsFragment) => void;
     onDuplicate: (entry: TimeEntryFieldsFragment) => void;
     onDelete: (entry: TimeEntryFieldsFragment) => void;
+    /** Only for a meeting that has work logged straight through it. */
+    onSplitAround?: (entry: TimeEntryFieldsFragment) => void;
 }
 
 /**
@@ -36,6 +44,7 @@ export function EntryPopover({
     onEdit,
     onDuplicate,
     onDelete,
+    onSplitAround,
 }: EntryPopoverProps) {
     const ref = useRef<HTMLDivElement>(null);
 
@@ -150,6 +159,20 @@ export function EntryPopover({
                     <Trash2 className="size-3.5" />
                     Delete
                 </Button>
+
+                {onSplitAround && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        title="Split the work underneath into before and after this meeting"
+                        onClick={() => onSplitAround(entry)}
+                        className="gap-1.5"
+                    >
+                        <SquareSplitVertical className="size-3.5" />
+                        Split work
+                    </Button>
+                )}
             </div>
         </div>
     );

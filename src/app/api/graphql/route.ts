@@ -14,6 +14,10 @@ const { handleRequest } = createYoga<NextContext>({
 
     graphqlEndpoint: "/api/graphql",
 
+    // A page asks its questions together, in one request; see the Apollo
+    // client. Ten is the most it will ever put in one.
+    batching: { limit: 10 },
+
     fetchAPI: {
         Response,
     },

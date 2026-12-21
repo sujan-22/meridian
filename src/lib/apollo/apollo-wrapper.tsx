@@ -1,6 +1,8 @@
 "use client";
 
-import { HttpLink } from "@apollo/client";
+import { ApolloLink, HttpLink } from "@apollo/client";
+import { BatchHttpLink } from "@apollo/client/link/batch-http";
+import { OperationTypeNode } from "graphql";
 import {
     ApolloClient,
     ApolloNextAppProvider,
@@ -16,9 +18,20 @@ function makeClient() {
     return new ApolloClient({
         cache: new InMemoryCache(),
 
-        link: new HttpLink({
-            uri,
-        }),
+        // Opening a week asks five questions and then four more for the weeks
+        // beside it. Sent separately, each was its own trip to the server with
+        // its own session check, and after a quiet spell each could wake a
+        // server instance of its own. Questions asked within the same few
+        // milliseconds now travel as one request.
+        //
+        // Changes always go alone: a calendar sync waits on Google, and
+        // nothing else should have to wait for it.
+        link: ApolloLink.split(
+            (operation) =>
+                operation.operationType === OperationTypeNode.MUTATION,
+            new HttpLink({ uri }),
+            new BatchHttpLink({ uri, batchMax: 10, batchInterval: 10 }),
+        ),
 
         defaultOptions: {
             watchQuery: {

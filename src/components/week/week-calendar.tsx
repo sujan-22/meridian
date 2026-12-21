@@ -26,6 +26,7 @@ import {
     formatMinutesAsHours,
     QUARTER_MINUTES,
 } from "@/lib/duration";
+import { isPendingId } from "@/lib/entry-cache";
 import { projectColor } from "@/lib/project-color";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,9 @@ interface WeekCalendarProps {
     onEditEntry: (entry: TimeEntryFieldsFragment) => void;
     onDuplicateEntry: (entry: TimeEntryFieldsFragment) => void;
     onDeleteEntry: (entry: TimeEntryFieldsFragment) => void;
+    /** Whether a meeting has work logged straight through it. */
+    canSplitAround: (meeting: TimeEntryFieldsFragment) => boolean;
+    onSplitAround: (meeting: TimeEntryFieldsFragment) => void;
     onSelectSlot: (day: Date, minuteOfDay: number) => void;
     /** A range swept out on empty grid. */
     onSelectRange: (day: Date, startMinute: number, endMinute: number) => void;
@@ -106,6 +110,8 @@ export function WeekCalendar({
     onEditEntry,
     onDuplicateEntry,
     onDeleteEntry,
+    canSplitAround,
+    onSplitAround,
     onSelectSlot,
     onSelectRange,
     onMoveEntry,
@@ -314,6 +320,11 @@ export function WeekCalendar({
                         onEdit={runAction(onEditEntry)}
                         onDuplicate={runAction(onDuplicateEntry)}
                         onDelete={runAction(onDeleteEntry)}
+                        onSplitAround={
+                            canSplitAround(selected.entry)
+                                ? runAction(onSplitAround)
+                                : undefined
+                        }
                     />
                 )}
             </div>
@@ -849,8 +860,9 @@ function EntryBlock({
     const color = projectColor(entry.project);
 
     // A running timer has no fixed end, so it is edited from the timer bar
-    // rather than dragged around the grid.
-    const interactive = !entry.isRunning;
+    // rather than dragged around the grid. One the server has not named yet
+    // has no id to send a change to; that lasts a moment.
+    const interactive = !entry.isRunning && !isPendingId(entry.id);
 
     const placement: EntryPlacement = { dayIndex, startMinute, endMinute };
 

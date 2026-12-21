@@ -7,6 +7,7 @@ import { useState } from "react";
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { signOut } from "@/lib/auth/client";
+import { forgetLastWeek } from "@/lib/last-week";
 
 export interface AccountUser {
     name: string;
@@ -34,6 +36,9 @@ export function AccountMenu({ user }: { user: AccountUser }) {
 
     async function leave() {
         setLeaving(true);
+
+        // Before the session goes, so it cannot outlive a failed sign-out.
+        forgetLastWeek();
 
         await signOut();
 
@@ -72,15 +77,19 @@ export function AccountMenu({ user }: { user: AccountUser }) {
                 sideOffset={8}
                 className="w-56"
             >
-                <DropdownMenuLabel className="font-normal">
-                    <span className="block truncate text-sm font-medium">
-                        {user.name?.trim() || "Signed in"}
-                    </span>
+                {/* The group is not decoration: a label outside one throws,
+                    and takes the whole page down with it. */}
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel className="font-normal">
+                        <span className="block truncate text-sm font-medium">
+                            {user.name?.trim() || "Signed in"}
+                        </span>
 
-                    <span className="block truncate text-xs text-muted-foreground">
-                        {user.email}
-                    </span>
-                </DropdownMenuLabel>
+                        <span className="block truncate text-xs text-muted-foreground">
+                            {user.email}
+                        </span>
+                    </DropdownMenuLabel>
+                </DropdownMenuGroup>
 
                 <DropdownMenuSeparator />
 

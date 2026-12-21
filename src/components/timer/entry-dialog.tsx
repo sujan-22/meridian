@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { addDays } from "date-fns";
 
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { DescriptionSuggestions } from "@/components/timer/description-suggestions";
 import { KindToggle } from "@/components/timer/kind-toggle";
-import {
-    ProjectSelect,
-    type SelectableProject,
-} from "@/components/timer/project-select";
+import { ProjectSelect } from "@/components/timer/project-select";
 import { nearestQuarterTime, TimeSelect } from "@/components/timer/time-select";
 import { useEntryActions } from "@/components/timer/use-entry-actions";
 import type {
@@ -40,18 +37,24 @@ import {
     splitBillableMinutes,
     toQuarterMinutes,
 } from "@/lib/duration";
+import type { EntryProject } from "@/lib/optimistic-entry";
 import { parseEntryDescription } from "@/lib/parse-entry";
 
 interface EntryDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    projects: readonly SelectableProject[];
+    projects: readonly EntryProject[];
     /** The day the entry belongs to; times are picked within it. */
     day: Date;
     /** Omit to add a new entry. */
     entry?: TimeEntryFieldsFragment | null;
-    /** Pre-fills a brand new entry, used by "duplicate". */
+    /**
+     * Pre-fills the form, over the top of `entry` when there is one - which is
+     * how an edit that could not be saved comes back with its changes intact.
+     */
     initial?: Partial<EntryDraft> | null;
+    /** Puts the form back on screen after the server turned it down. */
+    onReopen: (draft: EntryDraft) => void;
 }
 
 export interface EntryDraft {
@@ -77,17 +80,19 @@ export function EntryDialog({
     day,
     entry,
     initial,
+    onReopen,
 }: EntryDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-lg">
                 {/* Keyed so each open starts from the entry being edited. */}
                 <EntryForm
-                    key={entry?.id ?? JSON.stringify(initial) ?? "new"}
+                    key={`${entry?.id ?? "new"} ${JSON.stringify(initial)}`}
                     projects={projects}
                     day={day}
                     entry={entry}
                     initial={initial}
+                    onReopen={onReopen}
                     onDone={() => onOpenChange(false)}
                 />
             </DialogContent>
@@ -96,44 +101,52 @@ export function EntryDialog({
 }
 
 interface EntryFormProps {
-    projects: readonly SelectableProject[];
+    projects: readonly EntryProject[];
     day: Date;
     entry?: TimeEntryFieldsFragment | null;
     initial?: Partial<EntryDraft> | null;
+    onReopen: (draft: EntryDraft) => void;
     onDone: () => void;
 }
 
-function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
+function EntryForm({
+    projects,
+    day,
+    entry,
+    initial,
+    onReopen,
+    onDone,
+}: EntryFormProps) {
     const editing = Boolean(entry);
 
     const [description, setDescription] = useState(
-        entry?.description ?? initial?.description ?? "",
+        initial?.description ?? entry?.description ?? "",
     );
     const [projectId, setProjectId] = useState<string | null>(
-        entry?.project.id ?? initial?.projectId ?? null,
+        initial?.projectId ?? entry?.project.id ?? null,
     );
     const [ticketNumber, setTicketNumber] = useState(
-        entry?.ticketNumber ?? initial?.ticketNumber ?? "",
+        initial?.ticketNumber ?? entry?.ticketNumber ?? "",
     );
     const [billingType, setBillingType] = useState<BillingType | null>(
-        entry?.billingType ?? initial?.billingType ?? null,
+        initial?.billingType ?? entry?.billingType ?? null,
     );
     const [kind, setKind] = useState<EntryKind>(
-        entry?.kind ?? initial?.kind ?? "WORK",
+        initial?.kind ?? entry?.kind ?? "WORK",
     );
     const [unbillablePercent, setUnbillablePercent] = useState(
-        String(entry?.unbillablePercent ?? initial?.unbillablePercent ?? 0),
+        String(initial?.unbillablePercent ?? entry?.unbillablePercent ?? 0),
     );
 
     const [startTime, setStartTime] = useState(
-        entry
-            ? nearestQuarterTime(new Date(entry.startedAt))
-            : (initial?.startTime ?? nearestQuarterTime(new Date())),
+        initial?.startTime ??
+            nearestQuarterTime(entry ? new Date(entry.startedAt) : new Date()),
     );
     const [endTime, setEndTime] = useState(
-        entry?.endedAt
-            ? nearestQuarterTime(new Date(entry.endedAt))
-            : (initial?.endTime ?? shiftQuarters(startTime, 1)),
+        initial?.endTime ??
+            (entry?.endedAt
+                ? nearestQuarterTime(new Date(entry.endedAt))
+                : shiftQuarters(startTime, 1)),
     );
 
     const [error, setError] = useState<string | null>(null);
@@ -157,7 +170,11 @@ function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
         setPinned((current) => ({ ...current, [field]: true }));
     }
 
-    const { createEntry, updateEntry, pending } = useEntryActions();
+    const { createEntry, updateEntry } = useEntryActions();
+
+    // The form is still there while the dialog fades out, and a second press
+    // of Enter in that moment would log the same work twice.
+    const submitted = useRef(false);
 
     const range = resolveRange(day, startTime, endTime);
 
@@ -197,8 +214,17 @@ function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
         }
     }
 
-    async function handleSubmit(event: React.FormEvent) {
+    /**
+     * Closes at once. The entry is on the grid before the server has it, and
+     * in the rare case it is refused, the message offers the form back exactly
+     * as it was left.
+     */
+    function handleSubmit(event: React.FormEvent) {
         event.preventDefault();
+
+        if (submitted.current) {
+            return;
+        }
 
         if (!description.trim()) {
             setError("A description is required");
@@ -206,7 +232,13 @@ function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
             return;
         }
 
-        if (!projectId) {
+        const project =
+            projects.find((candidate) => candidate.id === projectId) ??
+            // An archived project is not in the list, but an entry already on
+            // it can stay there.
+            (entry?.project.id === projectId ? entry.project : null);
+
+        if (!projectId || !project) {
             setError("Pick a project");
 
             return;
@@ -231,19 +263,29 @@ function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
             endedAt: range.endedAt.toISOString(),
         };
 
-        const saved = entry
-            ? await updateEntry(
-                  entry,
-                  shared,
-                  // The project may have changed; the optimistic entry needs
-                  // the new one to show the right colour and client.
-                  projects.find((candidate) => candidate.id === projectId),
-              )
-            : await createEntry(shared);
+        const reopen = () =>
+            onReopen({
+                description,
+                projectId,
+                ticketNumber,
+                billingType,
+                kind,
+                unbillablePercent: percent,
+                startTime,
+                endTime,
+            });
 
-        if (saved) {
-            onDone();
+        submitted.current = true;
+
+        if (entry) {
+            // The project may have changed; the optimistic entry needs the
+            // new one to show the right colour and client.
+            void updateEntry(entry, shared, project, reopen);
+        } else {
+            void createEntry(shared, project, reopen);
         }
+
+        onDone();
     }
 
     return (
@@ -433,16 +475,11 @@ function EntryForm({ projects, day, entry, initial, onDone }: EntryFormProps) {
             </div>
 
             <DialogFooter>
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={onDone}
-                    disabled={pending}
-                >
+                <Button type="button" variant="outline" onClick={onDone}>
                     Cancel
                 </Button>
 
-                <Button type="submit" disabled={pending}>
+                <Button type="submit">
                     {editing ? "Save changes" : "Add entry"}
                 </Button>
             </DialogFooter>

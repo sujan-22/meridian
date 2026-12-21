@@ -57,6 +57,12 @@ mutation UpdateTimeEntry($id: ID!, $input: UpdateTimeEntryInput!) {
     }
 }
 
+mutation SplitTimeEntry($id: ID!, $from: DateTime!, $to: DateTime!) {
+    splitTimeEntry(id: $id, from: $from, to: $to) {
+        ...TimeEntryFields
+    }
+}
+
 mutation DeleteTimeEntry($id: ID!) {
     deleteTimeEntry(id: $id)
 }

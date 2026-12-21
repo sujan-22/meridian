@@ -123,6 +123,7 @@ type Mutation {
   reopenTimesheetWeek(weekEnd: Date!, weekStart: Date!): TimesheetWeek!
   revokeAccount(email: String!): Boolean!
   setTicketEstimate(input: SetTicketEstimateInput!): TicketSummary!
+  splitTimeEntry(from: DateTime!, id: ID!, to: DateTime!): [TimeEntry!]!
   startTimer(input: StartTimerInput!): TimeEntry!
   stopTimer(endedAt: DateTime, id: ID!): TimeEntry!
   syncCalendar(from: DateTime!, to: DateTime!): CalendarSyncResult!

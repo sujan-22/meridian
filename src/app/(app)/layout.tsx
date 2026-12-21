@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { isAllowed } from "@/lib/auth/allowlist";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppTopbar } from "@/components/layout/app-topbar";
+import { ViewerProvider } from "@/components/layout/viewer";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 interface AppLayoutProps {
@@ -53,7 +54,9 @@ export default async function AppLayout({ children }: AppLayoutProps) {
                 <AppTopbar />
 
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    {children}
+                    <ViewerProvider userId={session.user.id}>
+                        {children}
+                    </ViewerProvider>
                 </main>
             </SidebarInset>
         </SidebarProvider>

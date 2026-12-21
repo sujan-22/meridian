@@ -3,8 +3,13 @@ import { GraphQLError } from "graphql";
 
 import { db } from "@/db";
 import { projects, timeEntries } from "@/db/schema";
-import { findEntryById, findRunningEntry } from "@/db/queries/time-entries";
+import {
+    findEntriesByIds,
+    findEntryById,
+    findRunningEntry,
+} from "@/db/queries/time-entries";
 import { toQuarterMinutes } from "@/lib/duration";
+import { piecesAround } from "@/lib/split-entry";
 
 import type { AppBuilder } from "../builder";
 import type { Refs } from "../refs";
@@ -317,6 +322,88 @@ export function registerTimeEntryMutations(builder: AppBuilder, refs: Refs) {
                     );
 
                 return loadOrThrow(ctx.userId, id);
+            },
+        }),
+
+        /**
+         * Takes a stretch out of an entry, leaving the work on either side.
+         *
+         * One transaction, because doing it as an edit and then an addition
+         * could fail in between and lose the second half of the work.
+         */
+        splitTimeEntry: t.field({
+            type: [refs.TimeEntry],
+
+            args: {
+                id: t.arg.id({ required: true }),
+                from: t.arg({ type: "DateTime", required: true }),
+                to: t.arg({ type: "DateTime", required: true }),
+            },
+
+            resolve: async (_parent, args, ctx) => {
+                if (args.to <= args.from) {
+                    throw new GraphQLError("The gap ends before it starts");
+                }
+
+                const entry = await loadOrThrow(ctx.userId, String(args.id));
+
+                if (!entry.endedAt) {
+                    throw new GraphQLError("A running timer cannot be split");
+                }
+
+                const [first, second] = piecesAround(
+                    entry.startedAt,
+                    entry.endedAt,
+                    args.from,
+                    args.to,
+                );
+
+                if (!first) {
+                    throw new GraphQLError(
+                        "Nothing would be left of that entry",
+                    );
+                }
+
+                const ids = await db.transaction(async (tx) => {
+                    await tx
+                        .update(timeEntries)
+                        .set({
+                            ...first,
+                            ...durationFields(first.startedAt, first.endedAt),
+                        })
+                        .where(
+                            and(
+                                eq(timeEntries.userId, ctx.userId),
+                                eq(timeEntries.id, entry.id),
+                            ),
+                        );
+
+                    if (!second) {
+                        return [entry.id];
+                    }
+
+                    const [rest] = await tx
+                        .insert(timeEntries)
+                        .values({
+                            userId: ctx.userId,
+                            projectId: entry.projectId,
+                            description: entry.description,
+                            ticketNumber: entry.ticketNumber,
+                            billingType: entry.billingType,
+                            kind: entry.kind,
+                            unbillablePercent: entry.unbillablePercent,
+                            ...second,
+                            ...durationFields(
+                                second.startedAt,
+                                second.endedAt,
+                            ),
+                        })
+                        .returning({ id: timeEntries.id });
+
+                    return [entry.id, rest.id];
+                });
+
+                return findEntriesByIds(ctx.userId, ids);
             },
         }),
 

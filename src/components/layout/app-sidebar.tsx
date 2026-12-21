@@ -122,9 +122,17 @@ export function AppSidebar({ user }: { user: AccountUser }) {
 
                                     return (
                                         <SidebarMenuItem key={item.href}>
+                                            {/* Fetched in full ahead of the
+                                                click. Each page is only a
+                                                shell - its data comes through
+                                                Apollo - so nothing in it can
+                                                go stale. */}
                                             <SidebarMenuButton
                                                 render={
-                                                    <Link href={item.href} />
+                                                    <Link
+                                                        href={item.href}
+                                                        prefetch
+                                                    />
                                                 }
                                                 isActive={active}
                                             >
@@ -149,7 +157,7 @@ export function AppSidebar({ user }: { user: AccountUser }) {
 
                     <SidebarMenuItem>
                         <SidebarMenuButton
-                            render={<Link href="/settings" />}
+                            render={<Link href="/settings" prefetch />}
                             isActive={pathname === "/settings"}
                         >
                             <Settings />
