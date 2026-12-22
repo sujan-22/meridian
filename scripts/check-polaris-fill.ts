@@ -304,14 +304,13 @@ function plan(
         tasks: TASKS,
         user: USER,
         days: DAYS,
-        newId: nextUuid,
         ...extra,
     });
 }
 
 type Body = {
     timeEntryRevisionGroup: {
-        target: { parameterCorrelationId: string; uri: string };
+        target: { parameterCorrelationId: string; uri: string | null };
         user: { uri: string };
         interval: unknown;
         timeAllocationTypeUris: string[];
@@ -540,7 +539,7 @@ const copied = () => [
     check(
         "by saving to that cell's own uri",
         body?.timeEntryRevisionGroup.target.uri === groupUri("p-11-mon"),
-        body?.timeEntryRevisionGroup.target.uri,
+        String(body?.timeEntryRevisionGroup.target.uri),
     );
     check("on that cell's row", action?.rowNumber === 11);
     check(
@@ -632,9 +631,16 @@ const copied = () => [
     check("a day with no cell gets a new one", sameRow?.kind === "add");
     check("on the row it belongs to", sameRow?.rowNumber === 11 && sameRow.newRow === false);
     check(
-        "under a new id, not a placeholder's from another day",
-        targets(sameRow) !== groupUri("p-11-mon") &&
-            targets(sameRow) !== groupUri("p-11-tue"),
+        "sent without an id, for Replicon to issue one - it refuses ids it didn't make",
+        targets(sameRow) === null &&
+            (sameRow?.body as unknown as Body).timeEntryRevisionGroup.target
+                .parameterCorrelationId.length > 0,
+        String(targets(sameRow)),
+    );
+    check(
+        "so too for a cell on a new row",
+        targets(fresh) === null,
+        String(targets(fresh)),
     );
     check("a ticket the week lacks is a new row", fresh?.newRow === true);
     check(
@@ -912,9 +918,9 @@ const copied = () => [
         ],
         copied(),
     );
-    const uris = result.actions.map(
-        (a) => (a.body as unknown as Body).timeEntryRevisionGroup.target.uri,
-    );
+    const uris = result.actions
+        .map((a) => (a.body as unknown as Body).timeEntryRevisionGroup.target.uri)
+        .filter((uri): uri is string => uri !== null);
     const rows = result.actions.filter((a) => a.newRow).map((a) => a.rowNumber);
 
     check("every save goes to a different cell", new Set(uris).size === uris.length);

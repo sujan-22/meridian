@@ -100,11 +100,14 @@ function unitOfWorkId(index: number): string {
 /** One filled cell, as `PutTimeEntryRevisionGroup` takes it. */
 export interface RevisionGroupCell {
     /**
-     * The cell's own id. A new one creates the cell; an existing one - the
-     * placeholder a copied week leaves, or a cell filled before - replaces
-     * it, which is what makes a second run an update rather than a copy.
+     * The cell's own id, for a cell Replicon already has - the placeholder a
+     * copied week leaves, or one filled before - which the save replaces.
+     *
+     * Null for a new cell. Replicon refuses an id it did not issue itself
+     * ("URI not found"), so a new cell is sent without one and Replicon
+     * answers with the id it chose, matched up by the correlation id.
      */
-    groupId: string;
+    groupId: string | null;
     taskId: string;
     rowNumber: number;
     /** `YYYY-MM-DD`. */
@@ -142,7 +145,9 @@ export function revisionGroupBody(
         timeEntryRevisionGroup: {
             target: {
                 parameterCorrelationId: correlationId(),
-                uri: `urn:replicon-tenant:${config.tenant}:time-entry-revision-group:${cell.groupId}`,
+                uri: cell.groupId
+                    ? `urn:replicon-tenant:${config.tenant}:time-entry-revision-group:${cell.groupId}`
+                    : null,
             },
             user: {
                 uri: `urn:replicon-tenant:${config.tenant}:user:${config.userId}`,
@@ -213,7 +218,6 @@ export function buildRepliconPlan(
     grid: PolarisGrid,
     config: RepliconConfig,
     placements: ReadonlyMap<string, RepliconRowPlacement>,
-    newRevisionGroupId: () => string = () => crypto.randomUUID(),
 ): RepliconPlan {
     const requests: RepliconRequest[] = [];
     const skipped: RepliconPlan["skipped"] = [];
@@ -245,7 +249,7 @@ export function buildRepliconPlan(
                 body: revisionGroupBody(
                     config,
                     {
-                        groupId: newRevisionGroupId(),
+                        groupId: null,
                         taskId: placement.taskId,
                         rowNumber: placement.rowNumber,
                         day: cell.day,

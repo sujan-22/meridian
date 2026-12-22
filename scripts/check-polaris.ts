@@ -421,12 +421,7 @@ async function repliconChecks() {
         ]),
     );
 
-    const plan = buildRepliconPlan(
-        grid,
-        REPLICON,
-        placements,
-        () => "67768404-9fbc-4a08-904f-2b908b1ee070",
-    );
+    const plan = buildRepliconPlan(grid, REPLICON, placements);
 
     check(
         "one request per filled cell",
@@ -605,7 +600,6 @@ async function replayChecks() {
             { rows: [row], unmappable: [], totalHours: c.hours },
             REPLICON,
             new Map([["k", { taskId: "10894", rowNumber: c.rowNumber }]]),
-            () => "53def72f-dd8a-42d4-8fef-1ce787b03ad0",
         );
 
         const g = revisionGroup(plan.requests[0].body);

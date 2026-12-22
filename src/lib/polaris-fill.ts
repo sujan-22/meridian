@@ -386,7 +386,6 @@ export interface FillInput {
     days: readonly string[];
     /** Used when the week shows no ticket field of its own. */
     ticketFieldId?: string | null;
-    newId?: () => string;
 }
 
 const USER = /^urn:replicon-tenant:([^:]+):user:(\d+)$/;
@@ -487,7 +486,6 @@ export function planPolarisFill(input: FillInput): FillPlan {
 
     const days = [...input.days];
     const inWeek = new Set(days);
-    const newId = input.newId ?? (() => crypto.randomUUID());
     const catalogue = new Map(input.tasks.map((task) => [task.id, task]));
     const cells = input.week.cells.filter((cell) => inWeek.has(cell.day));
 
@@ -744,7 +742,8 @@ export function planPolarisFill(input: FillInput): FillPlan {
             const body = revisionGroupBody(
                 config,
                 {
-                    groupId: uri ? groupId(uri) : newId(),
+                    // A new cell goes without an id; Replicon issues one.
+                    groupId: uri ? groupId(uri) : null,
                     taskId: target.taskId,
                     rowNumber: cellRow,
                     day,

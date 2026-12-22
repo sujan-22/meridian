@@ -531,6 +531,34 @@
         );
     }
 
+    const PUT = "TimeEntryRevisionGroupService1.svc/PutTimeEntryRevisionGroup";
+
+    /**
+     * Saves one cell.
+     *
+     * A new cell goes without an id, for Replicon to issue one - it refuses
+     * ids it didn't make. Should it want the target left out altogether
+     * instead, that is tried once: a refused save saved nothing, so trying
+     * again can't make a second cell.
+     */
+    async function save(action) {
+        try {
+            return await replicon(PUT, action.body);
+        } catch (error) {
+            if (action.kind !== "add" || !error.detail || error.detail.status !== 400) throw error;
+
+            const retry = JSON.parse(JSON.stringify(action.body));
+            retry.timeEntryRevisionGroup.target = null;
+
+            try {
+                return await replicon(PUT, retry);
+            } catch (second) {
+                if (second.detail) second.detail.firstTry = error.detail.body;
+                throw second;
+            }
+        }
+    }
+
     async function apply(button) {
         const plan = state.plan;
         button.disabled = true;
@@ -543,7 +571,7 @@
             const action = plan.actions[i];
             button.textContent = `Writing ${i + 1} of ${plan.actions.length}…`;
             try {
-                const result = await replicon("TimeEntryRevisionGroupService1.svc/PutTimeEntryRevisionGroup", action.body);
+                const result = await save(action);
                 if (!result || !result.uri) throw Object.assign(new Error("Polaris didn't say it was saved."), { detail: { result } });
                 saved.push(action);
                 if (action.node) action.node.classList.add("done");
