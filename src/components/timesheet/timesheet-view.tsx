@@ -203,9 +203,9 @@ export function TimesheetView() {
         <div className="flex w-full flex-1 flex-col px-5 py-6 lg:px-8 2xl:px-10">
             <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0">
-                    <h2 className="text-xl font-semibold tracking-tight">
+                    <h1 className="text-2xl font-semibold tracking-tight">
                         Timesheet
-                    </h2>
+                    </h1>
 
                     <div className="mt-1 h-5 text-sm text-muted-foreground">
                         {range && anchor ? (

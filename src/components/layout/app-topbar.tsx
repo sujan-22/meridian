@@ -1,35 +1,21 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-
-import { Separator } from "@/components/ui/separator";
+import { Logo } from "@/components/brand/logo";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
-const pageTitles: Record<string, string> = {
-    "/week": "Week",
-    "/timesheet": "Timesheet",
-    "/tickets": "Tickets",
-    "/reports": "Reports",
-    "/projects": "Projects",
-    "/clients": "Clients",
-    "/settings": "Settings",
-};
-
+/**
+ * Only on a phone, where the sidebar is a drawer and something has to open
+ * it. On a desktop every page already leads with its own title, and a bar
+ * repeating it only pushed the work down by a row.
+ */
 export function AppTopbar() {
-    const pathname = usePathname();
-
-    const title =
-        Object.entries(pageTitles).find(([route]) =>
-            pathname.startsWith(route),
-        )?.[1] ?? "Meridian";
-
     return (
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center border-b border-border/70 bg-background px-4">
-            <SidebarTrigger className="-ml-1" />
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-3 md:hidden">
+            <SidebarTrigger />
 
-            <Separator orientation="vertical" className="mx-3 h-4" />
+            <Logo className="size-4.5 text-muted-foreground" />
 
-            <h1 className="text-sm font-medium tracking-tight">{title}</h1>
+            <span className="text-sm font-medium tracking-tight">Meridian</span>
         </header>
     );
 }

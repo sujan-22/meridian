@@ -27,6 +27,7 @@ import {
     QUARTER_MINUTES,
 } from "@/lib/duration";
 import { isPendingId } from "@/lib/entry-cache";
+import { withoutTicketLead } from "@/lib/parse-entry";
 import { projectColor } from "@/lib/project-color";
 import { cn } from "@/lib/utils";
 
@@ -220,12 +221,26 @@ export function WeekCalendar({
             action(entry);
         };
 
+    const nowDate = now === null ? null : new Date(now);
+    const nowMinute = nowDate ? minuteOfDay(nowDate) : 0;
+    const todayIndex = days.findIndex(
+        (day) => day.toDateString() === today.toDateString(),
+    );
+
+    // Drawn across the whole week, not just today, so the time can be read
+    // against any day's blocks - but only when today is one of the columns.
+    const showNow =
+        nowDate !== null &&
+        todayIndex !== -1 &&
+        nowMinute >= startHour * 60 &&
+        nowMinute <= endHour * 60;
+
     return (
-        <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
+        <div className="overflow-hidden rounded-xl border border-border bg-card/40">
             <div ref={surfaceRef} className="relative overflow-x-auto">
                 <div className="min-w-184">
                     <div
-                        className="sticky top-0 z-20 grid border-b border-border/60 bg-card"
+                        className="sticky top-0 z-20 grid border-b border-border bg-card"
                         style={{
                             gridTemplateColumns: `${AXIS_WIDTH} repeat(${days.length}, minmax(0, 1fr))`,
                         }}
@@ -250,29 +265,67 @@ export function WeekCalendar({
                             height: `${(endHour - startHour) * hourHeight}px`,
                         }}
                     >
-                        <div className="relative border-r border-border/60">
+                        <div className="relative">
                             {ticks.map((tick, index) => (
                                 <span
                                     key={tick.minute}
                                     className={cn(
-                                        "absolute right-2 font-mono tabular-nums",
+                                        "absolute right-2.5 font-mono tabular-nums",
                                         tick.isHour
                                             ? "text-[0.625rem] text-muted-foreground"
-                                            : "text-[0.5625rem] text-muted-foreground/55",
+                                            : "text-[0.5625rem] text-muted-foreground/45",
                                         // The topmost label would be clipped
                                         // if it were centred on the line.
                                         index === 0
                                             ? "translate-y-0"
                                             : "-translate-y-1/2",
+                                        // The clock covers whatever it lands
+                                        // on rather than sitting on top of it.
+                                        showNow &&
+                                            Math.abs(tick.minute - nowMinute) <
+                                                tickMinutes * 0.6 &&
+                                            "opacity-0",
                                     )}
                                     style={{
                                         top: `${((tick.minute - startHour * 60) / 60) * hourHeight}px`,
                                     }}
                                 >
-                                    {tick.label}
+                                    {/* The hour once; between hours only
+                                        the minutes, which is all that
+                                        changes. */}
+                                    {tick.isHour
+                                        ? tick.label
+                                        : `:${tick.label.slice(3)}`}
                                 </span>
                             ))}
+
+                            {showNow && nowDate && (
+                                <span
+                                    aria-hidden
+                                    className="absolute right-1 z-10 -translate-y-1/2 rounded-[0.3rem] bg-now px-1 py-px font-mono text-[0.625rem] font-medium tabular-nums text-now-foreground"
+                                    style={{
+                                        top: `${((nowMinute - startHour * 60) / 60) * hourHeight}px`,
+                                    }}
+                                >
+                                    {format(nowDate, "HH:mm")}
+                                </span>
+                            )}
                         </div>
+
+                        {/* Faint across the week, so the time can be read
+                            against any day. It comes before the columns so
+                            their blocks cover it; today's column draws its
+                            own stronger stretch. */}
+                        {showNow && (
+                            <div
+                                aria-hidden
+                                className="pointer-events-none absolute right-0 h-px bg-now/35"
+                                style={{
+                                    left: AXIS_WIDTH,
+                                    top: `${((nowMinute - startHour * 60) / 60) * hourHeight}px`,
+                                }}
+                            />
+                        )}
 
                         {days.map((day, dayIndex) => (
                             <DayColumn
@@ -390,37 +443,32 @@ function MeetingBlock({
                         : `Add "${event.title}" at ${format(start, "HH:mm")} to the day`
                 }
                 className={cn(
-                    "flex size-full flex-col items-stretch justify-start overflow-hidden rounded-md border border-dashed px-1.5 py-1 text-left transition-colors",
+                    "flex size-full flex-col items-stretch justify-start overflow-hidden rounded-[0.3125rem] px-1.5 py-1 text-left transition-colors",
+                    // Added: a note in the margin, not a second block. The
+                    // hour itself is already drawn beside it.
                     added
-                        ? "cursor-default border-border/50 bg-muted/20 opacity-55"
-                        : "border-primary/45 bg-primary/5 hover:border-primary/80 hover:bg-primary/15",
+                        ? "cursor-default text-muted-foreground/70"
+                        : "border border-dashed border-foreground/22 bg-foreground/[0.025] text-foreground/85 hover:border-foreground/45 hover:bg-foreground/[0.06]",
                 )}
             >
                 {/* A quarter-hour box has room for one line, and the title
                     is the part worth reading - the time is already told by
                     where the block sits. */}
                 {minutes < QUARTER_MINUTES * 2 ? (
-                    <span className="flex items-center gap-1 text-[0.6875rem] text-foreground/80">
+                    <span className="flex items-center gap-1 text-[0.6875rem] leading-tight">
                         {added ? (
-                            <Check className="size-2.5 shrink-0 text-emerald-500" />
+                            <Check className="size-2.5 shrink-0 text-emerald-400/80" />
                         ) : (
-                            <Calendar className="size-2.5 shrink-0 text-primary/80" />
+                            <Calendar className="size-2.5 shrink-0 text-muted-foreground" />
                         )}
 
                         <span className="truncate">{event.title}</span>
                     </span>
                 ) : (
                     <>
-                        <span
-                            className={cn(
-                                "flex items-center gap-1 text-[0.625rem]",
-                                added
-                                    ? "text-muted-foreground"
-                                    : "text-primary/80",
-                            )}
-                        >
+                        <span className="flex items-center gap-1 text-[0.625rem] text-muted-foreground">
                             {added ? (
-                                <Check className="size-2.5 shrink-0 text-emerald-500" />
+                                <Check className="size-2.5 shrink-0 text-emerald-400/80" />
                             ) : (
                                 <Calendar className="size-2.5 shrink-0" />
                             )}
@@ -430,7 +478,7 @@ function MeetingBlock({
                             </span>
                         </span>
 
-                        <span className="mt-0.5 line-clamp-4 text-[0.6875rem] leading-tight text-foreground/80">
+                        <span className="mt-0.5 line-clamp-4 text-[0.6875rem] leading-tight">
                             {event.title}
                         </span>
                     </>
@@ -454,7 +502,7 @@ function MeetingBlock({
                     type="button"
                     aria-label={`Hide "${event.title}"`}
                     onClick={() => onDismiss(event)}
-                    className="flex size-4 items-center justify-center rounded bg-muted text-muted-foreground hover:text-foreground"
+                    className="flex size-4 items-center justify-center rounded bg-popover text-muted-foreground ring-1 ring-border hover:text-foreground"
                 >
                     <X className="size-3" />
                 </button>
@@ -503,46 +551,89 @@ function DayHeading({
     );
 
     const shortfall = dayShortfall(day, today, minutes, dailyTargetMinutes);
-    const complete = !isWeekend(day) && minutes >= dailyTargetMinutes;
+    const weekend = isWeekend(day);
+    const complete = !weekend && minutes >= dailyTargetMinutes;
+
+    const fill =
+        dailyTargetMinutes === 0
+            ? 0
+            : Math.min(100, (minutes / dailyTargetMinutes) * 100);
 
     return (
         <div
             className={cn(
-                "flex items-baseline gap-2 border-l border-border/60 px-2.5 py-2",
-                isWeekend(day) && !isToday && "opacity-60",
+                "flex flex-col gap-2 border-l border-border px-3 pt-2.5 pb-2",
+                weekend && !isToday && "opacity-55",
             )}
         >
-            <span
-                className={cn(
-                    "text-xs font-medium",
-                    isToday ? "text-primary" : "text-foreground",
-                )}
-            >
-                {format(day, "EEE d")}
-            </span>
-
-            {/* The day is short: say by how much, right where the total is. */}
-            {shortfall > 0 && (
-                <span className="ml-auto font-mono text-[0.625rem] tabular-nums text-amber-400">
-                    −{formatMinutesAsHours(shortfall)}
+            {/* Wraps rather than overlaps: on a narrow screen the hours drop
+                under the date instead of running into the next column. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                    className={cn(
+                        "text-[0.6875rem] font-medium uppercase tracking-[0.08em]",
+                        isToday ? "text-now" : "text-muted-foreground",
+                    )}
+                >
+                    {format(day, "EEE")}
                 </span>
-            )}
 
-            {complete && (
-                <Check className="ml-auto size-3 shrink-0 self-center text-emerald-500" />
-            )}
+                <span
+                    className={cn(
+                        "flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-[0.9375rem] font-semibold tabular-nums",
+                        isToday
+                            ? "bg-now text-now-foreground"
+                            : "text-foreground",
+                    )}
+                >
+                    {format(day, "d")}
+                </span>
 
-            <span
-                className={cn(
-                    "font-mono text-xs tabular-nums",
-                    shortfall > 0 || complete ? "" : "ml-auto",
-                    minutes === 0
-                        ? "text-muted-foreground/50"
-                        : "text-muted-foreground",
+                <span className="ml-auto flex items-baseline gap-1.5 font-mono tabular-nums">
+                    {/* The day is short: say by how much, right where the
+                        total is. */}
+                    {shortfall > 0 && (
+                        <span className="text-[0.625rem] text-amber-400">
+                            −{formatMinutesAsHours(shortfall)}
+                        </span>
+                    )}
+
+                    {complete && (
+                        <Check className="size-3 shrink-0 self-center text-emerald-400" />
+                    )}
+
+                    <span
+                        className={cn(
+                            "text-xs",
+                            minutes === 0
+                                ? "text-muted-foreground/50"
+                                : "text-foreground/85",
+                        )}
+                    >
+                        {formatMinutesAsHours(minutes)}
+                    </span>
+                </span>
+            </div>
+
+            {/* How full the day is, against what it should hold. A weekend
+                holds nothing by default, so it has nothing to fill. */}
+            <div className="h-0.5 overflow-hidden rounded-full bg-foreground/[0.07]">
+                {!weekend && (
+                    <div
+                        className={cn(
+                            "h-full rounded-full transition-[width] duration-500",
+                            complete
+                                ? "bg-emerald-400/80"
+                                : // Today is still being filled; only a
+                                  // day that is over can have come up short.
+                                  shortfall > 0 && !isToday
+                                  ? "bg-amber-400/80"
+                                  : "bg-foreground/45",
+                        )}
+                        style={{ width: `${fill}%` }}
+                    />
                 )}
-            >
-                {formatMinutesAsHours(minutes)}
-            </span>
+            </div>
         </div>
     );
 }
@@ -726,8 +817,8 @@ function DayColumn({
         <div
             data-day-index={dayIndex}
             className={cn(
-                "relative border-l border-border/60",
-                isWeekend(day) && "bg-muted/20",
+                "relative border-l border-border",
+                isWeekend(day) && "bg-black/15",
             )}
         >
             <div
@@ -756,10 +847,11 @@ function DayColumn({
                     />
                 ))}
 
-                {/* Where the day's own time ends and the calendar's begins. */}
+                {/* Where the day's own time ends and the calendar's begins:
+                    the lane is a shade darker rather than fenced off. */}
                 <div
                     aria-hidden="true"
-                    className="absolute inset-y-0 border-l border-dashed border-border/70"
+                    className="absolute inset-y-0 right-0 border-l border-grid-quarter bg-black/[0.08]"
                     style={{ left: `${trackWidth * 100}%` }}
                 />
             </div>
@@ -801,7 +893,7 @@ function DayColumn({
             {sketch && (
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0.5 z-20 rounded-md border border-dashed border-primary bg-primary/20 px-1.5 py-1"
+                    className="pointer-events-none absolute inset-x-0.5 z-20 rounded-[0.3125rem] border border-foreground/40 bg-foreground/10 px-1.5 py-1"
                     style={{
                         top: `${minutesFromTop(sketch.startMinute)}px`,
                         height: `${((sketch.endMinute - sketch.startMinute) / 60) * hourHeight}px`,
@@ -822,8 +914,8 @@ function DayColumn({
                     className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
                     style={{ top: `${minutesFromTop(nowMinute)}px` }}
                 >
-                    <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                    <span className="h-px flex-1 bg-primary/70" />
+                    <span className="-ml-[3px] size-1.5 shrink-0 rounded-full bg-now" />
+                    <span className="h-[1.5px] flex-1 bg-now" />
                 </div>
             )}
         </div>
@@ -873,13 +965,28 @@ function EntryBlock({
     // is not cut off at a handful of words when there is room to show it.
     const durationMinutes = endMinute - startMinute;
 
-    const LINE_HEIGHT = 14;
-    const CHROME = compact ? 4 : 24;
+    const LINE_HEIGHT = 15;
+    // The top row (ticket and hours) and the padding around the text. The
+    // project name below only shows when there is a line to spare for it.
+    const CHROME = compact ? 4 : 26;
+
+    const room = Math.max(1, Math.floor((height - CHROME) / LINE_HEIGHT));
+
+    // The ticket has its own chip, so the text does not repeat it.
+    const ticket = entry.ticketNumber?.trim() || null;
+    const text = withoutTicketLead(entry.description, ticket);
+
+    // Roughly how many lines the text needs at this width is not known here,
+    // so the project name gets the last line only when the block is tall
+    // enough to hold a long description as well.
+    const showProject = !compact && room >= 4;
 
     const descriptionLines =
         durationMinutes < 2 * QUARTER_MINUTES
             ? 1
-            : Math.max(1, Math.floor((height - CHROME) / LINE_HEIGHT));
+            : Math.max(1, room - (showProject ? 1 : 0));
+
+    const tint = `color-mix(in oklab, ${color} 17%, var(--card))`;
 
     return (
         <div
@@ -904,49 +1011,73 @@ function EntryBlock({
                         }
                     }}
                     className={cn(
-                        "flex size-full flex-col items-stretch justify-start overflow-hidden rounded-md border-l-2 px-1.5 text-left transition-[filter] hover:brightness-125",
+                        "relative flex size-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-[0.3125rem] pr-1.5 pl-2.5 text-left transition-[filter] hover:brightness-[1.18]",
                         compact ? "py-0" : "py-1",
                         interactive
                             ? "cursor-grab active:cursor-grabbing"
                             : "cursor-default",
-                        entry.isRunning && "ring-1 ring-primary",
+                        entry.isRunning && "ring-1 ring-now",
                     )}
-                    style={{
-                        borderLeftColor: color,
-                        backgroundColor: `color-mix(in oklab, ${color} 26%, transparent)`,
-                    }}
+                    style={{ backgroundColor: tint }}
                 >
+                    {/* The project's colour, at full strength, in one place. */}
                     <span
-                        className="block overflow-hidden text-[0.6875rem] font-medium leading-tight text-foreground"
-                        style={
-                            descriptionLines === 1
-                                ? {
-                                      whiteSpace: "nowrap",
-                                      textOverflow: "ellipsis",
-                                  }
-                                : {
-                                      display: "-webkit-box",
-                                      WebkitBoxOrient: "vertical",
-                                      WebkitLineClamp: descriptionLines,
-                                  }
-                        }
-                    >
-                        {entry.kind === "MEETING" && (
-                            <Users className="mr-1 inline size-2.5 align-[-1px]" />
-                        )}
-                        {entry.description}
-                    </span>
+                        aria-hidden
+                        className="absolute inset-y-0 left-0 w-[3px]"
+                        style={{ backgroundColor: color }}
+                    />
 
-                    {!compact && (
-                        <span className="mt-0.5 block truncate text-[0.625rem] leading-tight text-foreground/60">
-                            <BillableSplit
-                                billableMinutes={entry.billableMinutes}
-                                unbillableMinutes={entry.unbillableMinutes}
-                                compact
+                    {compact ? (
+                        <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] leading-tight">
+                            <EntryMarker
+                                kind={entry.kind}
+                                ticket={ticket}
+                                color={color}
                             />
-                            {" · "}
-                            {entry.project.name}
+
+                            <span className="min-w-0 flex-1 truncate text-foreground/95">
+                                {text}
+                            </span>
+
+                            <EntryHours entry={entry} />
                         </span>
+                    ) : (
+                        <>
+                            <span className="flex min-w-0 items-center gap-1.5 text-[0.625rem] leading-none">
+                                <EntryMarker
+                                    kind={entry.kind}
+                                    ticket={ticket}
+                                    color={color}
+                                    labelled
+                                />
+
+                                <EntryHours entry={entry} />
+                            </span>
+
+                            <span
+                                className="block overflow-hidden text-[0.6875rem] leading-[1.35] text-foreground/95"
+                                style={
+                                    descriptionLines === 1
+                                        ? {
+                                              whiteSpace: "nowrap",
+                                              textOverflow: "ellipsis",
+                                          }
+                                        : {
+                                              display: "-webkit-box",
+                                              WebkitBoxOrient: "vertical",
+                                              WebkitLineClamp: descriptionLines,
+                                          }
+                                }
+                            >
+                                {text}
+                            </span>
+
+                            {showProject && (
+                                <span className="mt-auto block truncate text-[0.625rem] leading-tight text-foreground/50">
+                                    {entry.project.name}
+                                </span>
+                            )}
+                        </>
                     )}
                 </button>
             </EntryHoverCard>
@@ -981,6 +1112,63 @@ function EntryBlock({
                 </>
             )}
         </div>
+    );
+}
+
+/**
+ * What kind of work a block is, read before its text: the ticket for work
+ * against one, a meeting icon for a ceremony. Free work has neither.
+ */
+function EntryMarker({
+    kind,
+    ticket,
+    color,
+    labelled = false,
+}: {
+    kind: TimeEntryFieldsFragment["kind"];
+    ticket: string | null;
+    color: string;
+    labelled?: boolean;
+}) {
+    if (ticket) {
+        return (
+            <span
+                className="shrink-0 font-mono text-[0.625rem] font-medium tabular-nums"
+                // Lifted towards white so a dark project colour still reads
+                // as text on its own tint.
+                style={{ color: `color-mix(in oklab, ${color} 70%, white)` }}
+            >
+                #{ticket}
+            </span>
+        );
+    }
+
+    if (kind === "MEETING") {
+        return (
+            <span
+                className="flex shrink-0 items-center gap-1"
+                style={{ color: `color-mix(in oklab, ${color} 70%, white)` }}
+            >
+                <Users aria-hidden className="size-2.5" />
+
+                {/* A one-line block has no room for the word; the icon
+                    alone says it there. */}
+                {labelled && <span>Meeting</span>}
+            </span>
+        );
+    }
+
+    return null;
+}
+
+function EntryHours({ entry }: { entry: TimeEntryFieldsFragment }) {
+    return (
+        <BillableSplit
+            billableMinutes={entry.billableMinutes}
+            unbillableMinutes={entry.unbillableMinutes}
+            compact
+            className="ml-auto shrink-0 font-mono text-[0.625rem] text-foreground/55"
+        />
     );
 }
 

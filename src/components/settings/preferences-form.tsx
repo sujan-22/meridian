@@ -295,13 +295,15 @@ function ToggleRow({ label, hint, checked, onChange }: ToggleRowProps) {
                 onClick={() => onChange(!checked)}
                 className={cn(
                     "relative h-6 w-10 shrink-0 rounded-full transition-colors",
-                    checked ? "bg-primary" : "bg-muted",
+                    checked ? "bg-primary" : "bg-foreground/15",
                 )}
             >
                 <span
                     className={cn(
-                        "absolute top-0.5 size-5 rounded-full bg-background transition-[left]",
-                        checked ? "left-[1.125rem]" : "left-0.5",
+                        "absolute top-0.5 size-5 rounded-full transition-[left,background-color]",
+                        checked
+                            ? "left-[1.125rem] bg-background"
+                            : "left-0.5 bg-foreground/75",
                     )}
                 />
             </button>

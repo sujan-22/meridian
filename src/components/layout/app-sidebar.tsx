@@ -10,6 +10,7 @@ import {
     FolderKanban,
     Gauge,
     Settings,
+    type LucideIcon,
 } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
@@ -24,151 +25,112 @@ import {
     SidebarFooter,
     SidebarGroup,
     SidebarGroupContent,
-    SidebarGroupLabel,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarRail,
+    SidebarSeparator,
+    SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-const navigation = [
-    {
-        label: "Track",
-        items: [
-            {
-                title: "Week",
-                href: "/week",
-                icon: CalendarDays,
-            },
-        ],
-    },
-    {
-        label: "Timesheet",
-        items: [
-            {
-                title: "Timesheet",
-                href: "/timesheet",
-                icon: CheckSquare2,
-            },
-        ],
-    },
-    {
-        label: "Analyze",
-        items: [
-            {
-                title: "Tickets",
-                href: "/tickets",
-                icon: Gauge,
-            },
-            {
-                title: "Reports",
-                href: "/reports",
-                icon: BarChart3,
-            },
-        ],
-    },
-    {
-        label: "Manage",
-        items: [
-            {
-                title: "Projects",
-                href: "/projects",
-                icon: FolderKanban,
-            },
-            {
-                title: "Clients",
-                href: "/clients",
-                icon: Building2,
-            },
-        ],
-    },
+interface NavItem {
+    title: string;
+    href: string;
+    icon: LucideIcon;
+}
+
+/** The week's work, in the order it happens: track, fill, look back. */
+const work: NavItem[] = [
+    { title: "Week", href: "/week", icon: CalendarDays },
+    { title: "Timesheet", href: "/timesheet", icon: CheckSquare2 },
+    { title: "Tickets", href: "/tickets", icon: Gauge },
+    { title: "Reports", href: "/reports", icon: BarChart3 },
+];
+
+/**
+ * Set up once and visited rarely, so it sits at the foot of the sidebar with
+ * settings rather than among the pages used every day.
+ */
+const setup: NavItem[] = [
+    { title: "Projects", href: "/projects", icon: FolderKanban },
+    { title: "Clients", href: "/clients", icon: Building2 },
+    { title: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function AppSidebar({ user }: { user: AccountUser }) {
     const pathname = usePathname();
 
+    const isActive = (href: string) =>
+        pathname === href || pathname.startsWith(`${href}/`);
+
     return (
-        <Sidebar collapsible="icon" className="border-sidebar-border">
-            {/* h-14 with no padding of its own, so this border lands on
-                exactly the same line as the topbar's. */}
-            <SidebarHeader className="h-14 justify-center border-b border-sidebar-border p-0">
-                <div className="flex items-center gap-3 px-2">
-                    <Logo className="size-8 shrink-0" />
+        <Sidebar variant="inset" collapsible="icon">
+            <SidebarHeader className="h-12 flex-row items-center gap-2 px-2 py-0">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-1.5 group-data-[collapsible=icon]:hidden">
+                    <Logo className="size-5 shrink-0" />
 
-                    <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-                        <p className="truncate text-sm font-semibold tracking-tight">
-                            Meridian
-                        </p>
-
-                        <p className="truncate text-[0.6875rem] text-muted-foreground">
-                            Quarter-hour time tracking
-                        </p>
-                    </div>
+                    <span className="truncate text-[0.9375rem] font-semibold tracking-tight">
+                        Meridian
+                    </span>
                 </div>
+
+                {/* Collapsed, this is all the header holds - and so the way
+                    back out, without having to know about the rail. */}
+                <SidebarTrigger className="text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:mx-auto" />
             </SidebarHeader>
 
-            <SidebarContent className="py-2">
-                {navigation.map((group) => (
-                    <SidebarGroup key={group.label}>
-                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-
-                        <SidebarGroupContent>
-                            <SidebarMenu>
-                                {group.items.map((item) => {
-                                    const active =
-                                        pathname === item.href ||
-                                        pathname.startsWith(`${item.href}/`);
-
-                                    return (
-                                        <SidebarMenuItem key={item.href}>
-                                            {/* Fetched in full ahead of the
-                                                click. Each page is only a
-                                                shell - its data comes through
-                                                Apollo - so nothing in it can
-                                                go stale. */}
-                                            <SidebarMenuButton
-                                                render={
-                                                    <Link
-                                                        href={item.href}
-                                                        prefetch
-                                                    />
-                                                }
-                                                isActive={active}
-                                            >
-                                                <item.icon />
-
-                                                <span>{item.title}</span>
-                                            </SidebarMenuButton>
-                                        </SidebarMenuItem>
-                                    );
-                                })}
-                            </SidebarMenu>
-                        </SidebarGroupContent>
-                    </SidebarGroup>
-                ))}
+            <SidebarContent>
+                <SidebarGroup>
+                    <SidebarGroupContent>
+                        <NavMenu items={work} isActive={isActive} />
+                    </SidebarGroupContent>
+                </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter className="border-t border-sidebar-border">
+            <SidebarFooter>
+                <NavMenu items={setup} isActive={isActive} />
+
+                <SidebarSeparator className="mx-0 my-1" />
+
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <AccountMenu user={user} />
-                    </SidebarMenuItem>
-
-                    <SidebarMenuItem>
-                        <SidebarMenuButton
-                            render={<Link href="/settings" prefetch />}
-                            isActive={pathname === "/settings"}
-                        >
-                            <Settings />
-
-                            <span>Settings</span>
-                        </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>
 
             <SidebarRail />
         </Sidebar>
+    );
+}
+
+function NavMenu({
+    items,
+    isActive,
+}: {
+    items: readonly NavItem[];
+    isActive: (href: string) => boolean;
+}) {
+    return (
+        <SidebarMenu className="gap-0.5">
+            {items.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                    {/* Fetched in full ahead of the click. Each page is only
+                        a shell - its data comes through Apollo - so nothing
+                        in it can go stale. */}
+                    <SidebarMenuButton
+                        render={<Link href={item.href} prefetch />}
+                        isActive={isActive(item.href)}
+                        tooltip={item.title}
+                        className="text-muted-foreground hover:text-foreground data-active:text-foreground [&_svg]:opacity-80 data-active:[&_svg]:opacity-100"
+                    >
+                        <item.icon />
+
+                        <span>{item.title}</span>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+            ))}
+        </SidebarMenu>
     );
 }

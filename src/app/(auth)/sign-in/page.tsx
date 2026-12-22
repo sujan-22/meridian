@@ -28,7 +28,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
         next && next.startsWith("/") && !next.startsWith("//") ? next : "/week";
 
     return (
-        <div className="rounded-xl border bg-card p-8 shadow-sm">
+        <div className="rounded-xl border border-border bg-card p-8 shadow-2xl shadow-black/40">
             <div className="flex flex-col items-center gap-4 text-center">
                 {/* The one place the image gets to be itself. It is a photo,
                     not a mark - at sidebar size the halftone collapses into a

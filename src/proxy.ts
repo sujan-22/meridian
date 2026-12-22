@@ -89,6 +89,6 @@ export const config = {
          * request with a redirect to the sign-in page and the page loads
          * without its own background. They are decoration, not data.
          */
-        "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|constellation.svg|logo.png|manifest.webmanifest|robots.txt|sitemap.xml).*)",
+        "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|logo.png|manifest.webmanifest|robots.txt|sitemap.xml).*)",
     ],
 };

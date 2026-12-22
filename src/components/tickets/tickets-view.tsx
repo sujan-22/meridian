@@ -79,9 +79,9 @@ export function TicketsView() {
     return (
         <div className="flex w-full flex-1 flex-col px-5 py-6 lg:px-8 2xl:px-10">
             <header className="mb-5">
-                <h2 className="text-xl font-semibold tracking-tight">
+                <h1 className="text-2xl font-semibold tracking-tight">
                     Tickets
-                </h2>
+                </h1>
 
                 <p className="mt-1 text-sm text-muted-foreground">
                     Time tracked per ticket, measured against the estimate given
@@ -497,15 +497,15 @@ function TicketCard({ ticket, onEdit }: TicketCardProps) {
             </div>
 
             {max != null && (
-                <div className="relative mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="relative mt-2.5 h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
                     <div
                         className={cn(
                             "h-full rounded-full transition-[width] duration-500",
                             ticket.status === "OVER"
                                 ? "bg-destructive"
                                 : ticket.status === "NEARING"
-                                  ? "bg-amber-500"
-                                  : "bg-primary",
+                                  ? "bg-amber-400"
+                                  : "bg-emerald-400/85",
                         )}
                         style={{ width: `${percent}%` }}
                     />

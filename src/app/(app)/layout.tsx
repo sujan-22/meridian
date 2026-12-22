@@ -47,10 +47,10 @@ export default async function AppLayout({ children }: AppLayoutProps) {
                 horizontally. `min-w-0` lets it shrink to the space actually
                 left over.
 
-                It also ships opaque, which would hide the sky behind every
-                page; transparent lets it show through in the gutters around
-                the cards, where there is nothing to read. */}
-            <SidebarInset className="min-w-0 bg-transparent">
+                On a desktop it is a raised panel inside the sidebar's frame,
+                which is what separates navigation from the page without a
+                rule between them. */}
+            <SidebarInset className="min-w-0 md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-border md:peer-data-[variant=inset]:shadow-none">
                 <AppTopbar />
 
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col">

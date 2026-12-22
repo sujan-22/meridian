@@ -53,6 +53,44 @@ export function detectTicketNumber(description: string): string | null {
     return /^\d{2,8}$/.test(words[1]) ? words[1] : null;
 }
 
+/**
+ * The description without its ticket lead, for places that show the ticket
+ * on its own beside it - a calendar block, where every Gardner entry would
+ * otherwise spend its first line saying "Gardner 7644 -".
+ *
+ *     "Gardner 7644 - Review feedback", 7644  -> "Review feedback"
+ *     "Gardner 7644 - Review feedback", 209   -> unchanged
+ *     "Gardner Scrum", none                   -> unchanged
+ *     "Gardner 7644", 7644                    -> unchanged (nothing would be left)
+ *
+ * The lead goes only when it names exactly this ticket, read the same way
+ * `detectTicketNumber` reads it. If the text and the ticket disagree, the
+ * text is shown whole, so nothing that was typed is hidden.
+ */
+export function withoutTicketLead(
+    description: string,
+    ticketNumber: string | null | undefined,
+): string {
+    const ticket = ticketNumber?.trim();
+    const separator = /\s+[-–—]\s+/.exec(description);
+
+    if (!ticket || !separator) {
+        return description;
+    }
+
+    const words = description.slice(0, separator.index).trim().split(/\s+/);
+
+    if (words.length !== 2 || words[1] !== ticket) {
+        return description;
+    }
+
+    const rest = description
+        .slice(separator.index + separator[0].length)
+        .trim();
+
+    return rest || description;
+}
+
 const CEREMONY_PATTERN =
     /\b(scrums?|stand-?ups?|retro(?:spectives?)?|synch?|1-on-1|one-on-one|meetings?|huddles?|forum|demos?|refinement|grooming|planning|check-?in|catch-?up|town\s?hall)\b/i;
 

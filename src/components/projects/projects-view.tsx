@@ -106,9 +106,9 @@ export function ProjectsView() {
         <div className="flex w-full flex-1 flex-col px-5 py-6 lg:px-8 2xl:px-10">
             <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h2 className="text-xl font-semibold tracking-tight">
+                    <h1 className="text-2xl font-semibold tracking-tight">
                         Projects
-                    </h2>
+                    </h1>
 
                     <p className="mt-1 text-sm text-muted-foreground">
                         {visible.length}{" "}

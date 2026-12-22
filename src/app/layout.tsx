@@ -63,7 +63,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
     colorScheme: "dark",
-    themeColor: "#12121a",
+    // --sidebar, the frame every page sits in.
+    themeColor: "#07080a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

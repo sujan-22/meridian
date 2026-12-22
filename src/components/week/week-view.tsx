@@ -485,91 +485,106 @@ export function WeekView() {
 
     return (
         <div className="flex w-full flex-1 flex-col px-5 py-4 lg:px-8 2xl:px-10">
-            <header className="mb-3 flex flex-wrap items-end justify-between gap-4">
+            <header className="mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
                 <div className="min-w-0">
-                    <h2 className="text-xl font-semibold tracking-tight">
+                    <p className="text-[0.6875rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                         {anchor ? `Week ${getISOWeek(anchor)}` : "Week"}
-                    </h2>
+                    </p>
 
-                    <div className="mt-1 h-5 text-sm text-muted-foreground">
+                    <h1 className="mt-1 h-8 text-2xl font-semibold tracking-tight">
                         {range ? (
                             formatRange(range.from, range.to)
                         ) : (
-                            <Skeleton className="h-4 w-44" />
+                            <Skeleton className="h-7 w-56" />
                         )}
-                    </div>
+                    </h1>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Previous week"
-                            onClick={() => setWeekOffset((week) => week - 1)}
-                        >
-                            <ChevronLeft />
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant={weekOffset === 0 ? "secondary" : "outline"}
-                            size="sm"
-                            onClick={() => setWeekOffset(0)}
-                        >
-                            This week
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Next week"
-                            onClick={() => setWeekOffset((week) => week + 1)}
-                        >
-                            <ChevronRight />
-                        </Button>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Zoom out"
-                            disabled={zoom === 0}
-                            onClick={() => changeZoom(zoom - 1)}
-                        >
-                            <Minus />
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Zoom in"
-                            disabled={zoom === ZOOM_LEVELS.length - 1}
-                            onClick={() => changeZoom(zoom + 1)}
-                        >
-                            <Plus />
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Week settings"
-                            onClick={() => setSettingsOpen(true)}
-                        >
-                            <Settings2 />
-                        </Button>
-                    </div>
-
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                     <WeekTotal
                         trackedMinutes={trackedMinutes}
                         targetMinutes={preferences.weeklyTargetMinutes}
                     />
+
+                    <div className="flex items-center gap-2">
+                        {/* Each set of controls is one object, so they read
+                            as three groups rather than seven buttons. */}
+                        <div className="flex items-center rounded-lg border border-border bg-card p-0.5">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Previous week"
+                                onClick={() =>
+                                    setWeekOffset((week) => week - 1)
+                                }
+                            >
+                                <ChevronLeft />
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className={cn(
+                                    "px-2.5",
+                                    weekOffset === 0 &&
+                                        "text-muted-foreground",
+                                )}
+                                onClick={() => setWeekOffset(0)}
+                            >
+                                This week
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Next week"
+                                onClick={() =>
+                                    setWeekOffset((week) => week + 1)
+                                }
+                            >
+                                <ChevronRight />
+                            </Button>
+                        </div>
+
+                        <div className="flex items-center rounded-lg border border-border bg-card p-0.5">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Zoom out"
+                                disabled={zoom === 0}
+                                onClick={() => changeZoom(zoom - 1)}
+                            >
+                                <Minus />
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Zoom in"
+                                disabled={zoom === ZOOM_LEVELS.length - 1}
+                                onClick={() => changeZoom(zoom + 1)}
+                            >
+                                <Plus />
+                            </Button>
+                        </div>
+
+                        <div className="flex items-center rounded-lg border border-border bg-card p-0.5">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Week settings"
+                                onClick={() => setSettingsOpen(true)}
+                            >
+                                <Settings2 />
+                            </Button>
+                        </div>
+                    </div>
                 </div>
             </header>
 
@@ -668,26 +683,22 @@ function WeekTotal({ trackedMinutes, targetMinutes }: WeekTotalProps) {
             : Math.min(100, (trackedMinutes / targetMinutes) * 100);
 
     return (
-        <div className="w-44">
+        <div role="group" aria-label="Week total" className="w-48">
             <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">
-                    Week
+                <span className="font-mono text-xl font-medium tabular-nums">
+                    {formatMinutesAsHours(trackedMinutes)}
                 </span>
 
-                <span className="font-mono text-lg font-medium tabular-nums">
-                    {formatMinutesAsHours(trackedMinutes)}
-
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">
-                        / {formatMinutesAsHours(targetMinutes)} h
-                    </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    of {formatMinutesAsHours(targetMinutes)} h
                 </span>
             </div>
 
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
                 <div
                     className={cn(
                         "h-full rounded-full transition-[width] duration-500",
-                        complete ? "bg-emerald-500" : "bg-primary",
+                        complete ? "bg-emerald-400" : "bg-foreground/60",
                     )}
                     style={{ width: `${progress}%` }}
                 />

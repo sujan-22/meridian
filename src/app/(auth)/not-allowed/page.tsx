@@ -14,7 +14,7 @@ export const metadata: Metadata = {
  */
 export default function NotAllowedPage() {
     return (
-        <div className="rounded-xl border bg-card p-8 text-center">
+        <div className="rounded-xl border border-border bg-card p-8 text-center">
             <Logo className="mx-auto size-12" />
 
             <h1 className="mt-4 text-xl font-semibold tracking-tight">
