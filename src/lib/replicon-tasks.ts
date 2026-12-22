@@ -150,14 +150,23 @@ function initials(key: string): string {
         .join("");
 }
 
+/** Whether `words` holds `part` as whole words, not inside a longer one. */
+function holdsWords(words: string, part: string): boolean {
+    return ` ${words} `.includes(` ${part} `);
+}
+
 /**
  * Whether a task belongs to the same client as a project.
  *
  * Containment rather than equality, because the two systems spell the same
- * client differently - "SNDL" against "SNDL Inc.", "Copperstate" against
- * "Copper State Bolt & Nut Co.".
+ * client differently - "SNDL" against "SNDL Inc.", "Millcraft" against "The
+ * MillCraft Paper Company, Inc". Containment of whole words, though: as
+ * letters, "CC" is inside "Accenture".
  */
-export function sameClient(task: RepliconTask, clientName: string): boolean {
+export function sameClient(
+    task: Pick<RepliconTask, "clientName">,
+    clientName: string,
+): boolean {
     const a = clientKey(task.clientName ?? "");
     const b = clientKey(clientName);
 
@@ -165,7 +174,7 @@ export function sameClient(task: RepliconTask, clientName: string): boolean {
         return false;
     }
 
-    if (a === b || a.includes(b) || b.includes(a)) {
+    if (a === b || holdsWords(a, b) || holdsWords(b, a)) {
         return true;
     }
 
@@ -185,6 +194,38 @@ export function sameClient(task: RepliconTask, clientName: string): boolean {
     const short = b.replace(/\s+/g, "");
 
     return short.length >= 3 && !b.includes(" ") && initials(a) === short;
+}
+
+/**
+ * Whether a task is one of this client's, by any of the ways Replicon says so.
+ *
+ * Its client, first. But Replicon sometimes files a project under whoever
+ * pays for it - the Wyoming work is Accenture's there - so a project named
+ * for the client counts as the client's too. So does a task that carries the
+ * client in its own label: Customer Care's tasks are Evenica's in Replicon,
+ * and "3850 - CC - Testing" is the only place "CC" appears. Whole words only,
+ * which is what lets a name that short be trusted at all.
+ */
+export function belongsToClient(
+    task: Pick<RepliconTask, "clientName" | "projectName" | "label">,
+    client: { name: string; shortName?: string | null },
+): boolean {
+    if (
+        sameClient(task, client.name) ||
+        (client.shortName ? sameClient(task, client.shortName) : false)
+    ) {
+        return true;
+    }
+
+    const words = [client.shortName, client.name]
+        .map((name) => norm(name ?? ""))
+        .filter((name) => name.length >= 2);
+    const project = norm(task.projectName ?? "");
+    const label = norm(task.label);
+
+    return words.some(
+        (name) => holdsWords(project, name) || holdsWords(label, name),
+    );
 }
 
 /**

@@ -24,3 +24,13 @@ mutation RevokePolarisFillKey {
         ...PolarisFillStatusFields
     }
 }
+
+query PolarisTasks {
+    polarisTasks {
+        id
+        label
+        projectName
+        clientName
+        seenAt
+    }
+}

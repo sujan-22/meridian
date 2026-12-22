@@ -477,6 +477,37 @@ check(
         ) === "15966",
     );
     check(
+        "a client Replicon only names in the task label is found by it",
+        found(
+            resolveTask(
+                row({
+                    task: "3810 - CC - General Tasks",
+                    clientName: "CC",
+                    clientShortName: "CC",
+                    projectName: "CC - General",
+                }),
+                TASKS,
+            ),
+        ) === "11641",
+    );
+
+    // As letters "CC" is inside "Accenture", whose Wyoming task shares this
+    // label. Only whole words count.
+    const cc = resolveTask(
+        row({
+            clientName: "CC",
+            clientShortName: "CC",
+            projectName: "CC - General",
+        }),
+        TASKS,
+    );
+
+    check(
+        "a short client name doesn't match inside another's",
+        cc.status === "missing",
+        cc.status === "found" ? cc.taskId : cc.status,
+    );
+    check(
         "two tasks of one name for one client are told apart by project",
         found(
             resolveTask(

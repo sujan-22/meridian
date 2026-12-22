@@ -16,7 +16,7 @@
 
 import type { PolarisGrid, PolarisRow } from "./polaris";
 import { revisionGroupBody, type RepliconConfig } from "./replicon";
-import { norm, sameClient, type RepliconTask } from "./replicon-tasks";
+import { belongsToClient, norm, type RepliconTask } from "./replicon-tasks";
 import type { EntryPortion } from "./timesheet";
 
 /* ------------------------------------------------------------------ */
@@ -251,24 +251,11 @@ export function resolveTask(
             : label === wanted || withoutCode(label) === wanted;
     });
 
-    // Replicon sometimes files a project under whoever pays for it - the
-    // Wyoming work is Accenture's there - so a project named for the client
-    // counts as the client's too.
-    const clientWords = [row.clientShortName, row.clientName]
-        .map((name) => norm(name ?? ""))
-        .filter((name) => name.length >= 4);
-    const namesClient = (task: RepliconTask) => {
-        const project = ` ${norm(task.projectName ?? "")} `;
-
-        return clientWords.some((name) => project.includes(` ${name} `));
-    };
-
-    const forClient = named.filter(
-        (task) =>
-            sameClient(task, row.clientName) ||
-            (row.clientShortName !== null &&
-                sameClient(task, row.clientShortName)) ||
-            namesClient(task),
+    const forClient = named.filter((task) =>
+        belongsToClient(task, {
+            name: row.clientName,
+            shortName: row.clientShortName,
+        }),
     );
 
     if (forClient.length === 1) {

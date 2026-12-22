@@ -91,25 +91,101 @@ function isMeeting(entry: TimesheetEntry): boolean {
     return entry.kind === "MEETING" || entry.kind === "meeting";
 }
 
-/** The task an entry books to, which depends on what kind of entry it is. */
-function taskFor(entry: TimesheetEntry): string | null {
-    const project = entry.project;
+/**
+ * The ceremonies a "Scrum Meetings" task is for. Meridian only knows an entry
+ * is a meeting, so which meetings are scrums is read from what they were
+ * called.
+ */
+const SCRUM =
+    /\b(scrums?|stand-? ?ups?|daily|dailies|sprints?|retros?|retrospectives?|refinements?|grooming)\b/i;
 
-    if (isMeeting(entry)) {
-        // Falling back to the work task would be a guess, and a wrong row in
-        // Polaris is harder to notice than a missing one.
-        return project.polarisMeetingTask?.trim() || null;
+export function isScrum(entry: Pick<TimesheetEntry, "description">): boolean {
+    return SCRUM.test(entry.description);
+}
+
+export type PolarisBucket = "work" | "meeting" | "scrum";
+
+/**
+ * Which of a project's three tasks an entry books to.
+ *
+ * A scrum on a project with no scrum task is just a meeting: most projects
+ * book every ceremony to one meetings task, and that is where these went
+ * before there was a third.
+ */
+export function bucketFor(entry: TimesheetEntry): PolarisBucket {
+    if (!isMeeting(entry)) {
+        return "work";
     }
 
-    return project.polarisTask?.trim() || null;
+    return entry.project.polarisScrumTask?.trim() && isScrum(entry)
+        ? "scrum"
+        : "meeting";
+}
+
+/** The task an entry books to, which depends on what kind of entry it is. */
+export function taskFor(entry: TimesheetEntry): string | null {
+    const project = entry.project;
+
+    switch (bucketFor(entry)) {
+        case "scrum":
+            return project.polarisScrumTask?.trim() || null;
+
+        case "meeting":
+            // Falling back to the work task would be a guess, and a wrong row
+            // in Polaris is harder to notice than a missing one.
+            return project.polarisMeetingTask?.trim() || null;
+
+        default:
+            return project.polarisTask?.trim() || null;
+    }
+}
+
+/**
+ * One Polaris bucket - a task label and, when it was picked from the list
+ * Polaris has shown Meridian, Replicon's id for it.
+ *
+ * The id wins over the label when a fill places a row, so a label edited by
+ * hand must not keep the id that belonged to the old one: that would go on
+ * booking time to the task the label no longer names.
+ */
+export function nextPolarisBucket(
+    label: string | null | undefined,
+    id: string | null | undefined,
+    current?: { label: string | null; id: string | null },
+): { label: string | null; id: string | null } | undefined {
+    if (label === undefined) {
+        return undefined;
+    }
+
+    const nextLabel = label?.trim() || null;
+
+    if (!nextLabel) {
+        return { label: null, id: null };
+    }
+
+    if (id !== undefined) {
+        const nextId = id?.trim() || null;
+
+        return {
+            label: nextLabel,
+            id: nextId && /^\d+$/.test(nextId) ? nextId : null,
+        };
+    }
+
+    return {
+        label: nextLabel,
+        id: current && current.label === nextLabel ? current.id : null,
+    };
 }
 
 function taskIdFor(entry: TimesheetEntry): string | null {
     const project = entry.project;
 
-    const id = isMeeting(entry)
-        ? project.polarisMeetingTaskId
-        : project.polarisTaskId;
+    const id = {
+        work: project.polarisTaskId,
+        meeting: project.polarisMeetingTaskId,
+        scrum: project.polarisScrumTaskId,
+    }[bucketFor(entry)];
 
     return id?.trim() || null;
 }

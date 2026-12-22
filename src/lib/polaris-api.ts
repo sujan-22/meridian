@@ -66,6 +66,8 @@ export function toTimesheetEntry(row: TimeEntryWithProject): TimesheetEntry {
             polarisMeetingTask: row.project.polarisMeetingTask,
             polarisTaskId: row.project.polarisTaskId,
             polarisMeetingTaskId: row.project.polarisMeetingTaskId,
+            polarisScrumTask: row.project.polarisScrumTask,
+            polarisScrumTaskId: row.project.polarisScrumTaskId,
             client: {
                 id: row.project.client.id,
                 name: row.project.client.name,

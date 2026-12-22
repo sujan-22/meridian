@@ -24,6 +24,7 @@ fragment TimeEntryFields on TimeEntry {
         defaultBillingType
         polarisTask
         polarisMeetingTask
+        polarisScrumTask
 
         client {
             id

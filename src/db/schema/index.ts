@@ -4,6 +4,7 @@ export * from "./calendar-events";
 export * from "./clients";
 export * from "./enums";
 export * from "./polaris-keys";
+export * from "./polaris-tasks";
 export * from "./preferences";
 export * from "./projects";
 export * from "./ticket-estimates";

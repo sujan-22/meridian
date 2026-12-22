@@ -41,6 +41,24 @@ export function projectRef(
                 nullable: true,
             }),
 
+            polarisScrumTask: t.exposeString("polarisScrumTask", {
+                nullable: true,
+            }),
+
+            // Replicon's own ids for the three tasks, where one has been
+            // picked from the catalogue rather than typed.
+            polarisTaskId: t.exposeString("polarisTaskId", {
+                nullable: true,
+            }),
+
+            polarisMeetingTaskId: t.exposeString("polarisMeetingTaskId", {
+                nullable: true,
+            }),
+
+            polarisScrumTaskId: t.exposeString("polarisScrumTaskId", {
+                nullable: true,
+            }),
+
             archived: t.exposeBoolean("archived"),
 
             createdAt: t.field({

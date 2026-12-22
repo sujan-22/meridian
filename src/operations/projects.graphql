@@ -5,6 +5,10 @@ fragment ProjectFields on Project {
     defaultBillingType
     polarisTask
     polarisMeetingTask
+    polarisScrumTask
+    polarisTaskId
+    polarisMeetingTaskId
+    polarisScrumTaskId
     archived
     createdAt
 

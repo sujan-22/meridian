@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useQuery } from "@apollo/client/react";
-import { format, formatDistanceToNowStrict } from "date-fns";
+import { formatDistanceToNowStrict } from "date-fns";
 import {
     Archive,
     ArchiveRestore,
+    CircleAlert,
     CircleDollarSign,
     MoreHorizontal,
     Pencil,
@@ -24,15 +25,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
 import { ProjectDialog } from "@/components/projects/project-dialog";
+import { splitTaskLabel } from "@/components/projects/polaris-task-picker";
 import { useProjectActions } from "@/components/projects/use-project-actions";
 import {
     ClientsDocument,
@@ -54,10 +48,23 @@ const SORT_OPTIONS: Array<{ value: SortMode; label: string }> = [
     { value: "newest", label: "Newest" },
 ];
 
+interface ClientGroup {
+    id: string;
+    name: string;
+    summaries: Summary[];
+    totalMinutes: number;
+}
+
+/** A live project with nowhere in Polaris for its work to go. */
+function needsWorkTask(summary: Summary): boolean {
+    return !summary.project.archived && !summary.project.polarisTask?.trim();
+}
+
 export function ProjectsView() {
     const [search, setSearch] = useState("");
     const [sort, setSort] = useState<SortMode>("name");
     const [showArchived, setShowArchived] = useState(false);
+    const [onlyUnmapped, setOnlyUnmapped] = useState(false);
 
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<ProjectFieldsFragment | null>(null);
@@ -72,20 +79,25 @@ export function ProjectsView() {
 
     const all = summariesQuery.data?.projectSummaries ?? [];
 
-    const visible = sortSummaries(
-        all.filter((summary) => {
-            if (!showArchived && summary.project.archived) {
-                return false;
-            }
+    const visible = all.filter((summary) => {
+        if (!showArchived && summary.project.archived) {
+            return false;
+        }
 
-            return matchesSearch(summary, search);
-        }),
-        sort,
-    );
+        if (onlyUnmapped && !needsWorkTask(summary)) {
+            return false;
+        }
+
+        return matchesSearch(summary, search);
+    });
+
+    const groups = groupByClient(visible, sort);
 
     const archivedCount = all.filter(
         (summary) => summary.project.archived,
     ).length;
+
+    const unmappedCount = all.filter(needsWorkTask).length;
 
     const totalMinutes = visible.reduce(
         (total, summary) => total + summary.totalMinutes,
@@ -103,7 +115,7 @@ export function ProjectsView() {
     }
 
     return (
-        <div className="flex w-full flex-1 flex-col px-5 py-6 lg:px-8 2xl:px-10">
+        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-6 lg:px-8">
             <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">
@@ -126,14 +138,14 @@ export function ProjectsView() {
                 </Button>
             </header>
 
-            <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="mb-6 flex flex-wrap items-center gap-2">
                 <div className="relative min-w-0 flex-1 sm:max-w-72">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search projects or clients"
+                        placeholder="Search projects, clients or tasks"
                         aria-label="Search projects"
                         className="h-9 pl-9"
                     />
@@ -146,65 +158,82 @@ export function ProjectsView() {
                     onChange={setSort}
                 />
 
-                {archivedCount > 0 && (
-                    <Button
-                        type="button"
-                        variant={showArchived ? "secondary" : "outline"}
-                        size="sm"
-                        aria-pressed={showArchived}
-                        onClick={() => setShowArchived((shown) => !shown)}
-                        className="gap-1.5"
-                    >
-                        <Archive className="size-3.5" />
-                        Archived
-                        <span className="text-muted-foreground">
-                            {archivedCount}
-                        </span>
-                    </Button>
-                )}
+                <div className="flex items-center gap-2 sm:ml-auto">
+                    {unmappedCount > 0 && (
+                        <Button
+                            type="button"
+                            variant={onlyUnmapped ? "secondary" : "outline"}
+                            size="sm"
+                            aria-pressed={onlyUnmapped}
+                            onClick={() => setOnlyUnmapped((shown) => !shown)}
+                            className="gap-1.5"
+                        >
+                            <CircleAlert className="size-3.5 text-amber-400" />
+                            No Polaris task
+                            <span className="text-muted-foreground">
+                                {unmappedCount}
+                            </span>
+                        </Button>
+                    )}
+
+                    {archivedCount > 0 && (
+                        <Button
+                            type="button"
+                            variant={showArchived ? "secondary" : "outline"}
+                            size="sm"
+                            aria-pressed={showArchived}
+                            onClick={() => setShowArchived((shown) => !shown)}
+                            className="gap-1.5"
+                        >
+                            <Archive className="size-3.5" />
+                            Archived
+                            <span className="text-muted-foreground">
+                                {archivedCount}
+                            </span>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {summariesQuery.loading && !summariesQuery.data ? (
                 <div className="flex flex-col gap-2">
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
+                    <Skeleton className="h-16 w-full rounded-xl" />
+                    <Skeleton className="h-16 w-full rounded-xl" />
+                    <Skeleton className="h-16 w-full rounded-xl" />
                 </div>
-            ) : visible.length === 0 ? (
+            ) : groups.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border/70 px-6 py-16 text-center">
                     <p className="text-sm text-muted-foreground">
-                        {search
-                            ? "No projects match that search."
+                        {search || onlyUnmapped
+                            ? "No projects match."
                             : "No projects yet."}
                     </p>
                 </div>
             ) : (
-                <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow className="hover:bg-transparent">
-                                    <TableHead>Project</TableHead>
-                                    <TableHead>Client</TableHead>
-                                    <TableHead>Billing</TableHead>
-                                    <TableHead className="hidden lg:table-cell">
-                                        Polaris task
-                                    </TableHead>
-                                    <TableHead className="hidden md:table-cell">
-                                        Added
-                                    </TableHead>
-                                    <TableHead className="text-right">
-                                        Entries
-                                    </TableHead>
-                                    <TableHead className="text-right">
-                                        Tracked
-                                    </TableHead>
-                                    <TableHead className="w-10" />
-                                </TableRow>
-                            </TableHeader>
+                <div className="flex flex-col gap-7">
+                    {groups.map((group) => (
+                        <section
+                            key={group.id}
+                            aria-labelledby={`client-${group.id}`}
+                        >
+                            <div className="mb-2 flex items-baseline justify-between gap-4 px-1">
+                                <h2
+                                    id={`client-${group.id}`}
+                                    className="text-sm font-medium"
+                                >
+                                    {group.name}
+                                    <span className="ml-2 font-normal text-muted-foreground">
+                                        {group.summaries.length}
+                                    </span>
+                                </h2>
 
-                            <TableBody>
-                                {visible.map((summary) => (
+                                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                                    {formatMinutesAsHours(group.totalMinutes)} h
+                                </span>
+                            </div>
+
+                            <ul className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/70 bg-card">
+                                {group.summaries.map((summary) => (
                                     <ProjectRow
                                         key={summary.project.id}
                                         summary={summary}
@@ -219,9 +248,9 @@ export function ProjectsView() {
                                         }
                                     />
                                 ))}
-                            </TableBody>
-                        </Table>
-                    </div>
+                            </ul>
+                        </section>
+                    ))}
                 </div>
             )}
 
@@ -253,12 +282,23 @@ function ProjectRow({
     const billable = project.defaultBillingType === "BILLABLE";
 
     return (
-        <TableRow className={cn(project.archived && "opacity-55")}>
-            <TableCell>
+        <li
+            // The whole row opens the project; the name is the keyboard's way
+            // in, and the menu and chips stop the click from reaching here.
+            onClick={() => onEdit(project)}
+            className={cn(
+                "grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2.5 px-4 py-3 transition-colors hover:bg-muted/30 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto_auto]",
+                project.archived && "opacity-55",
+            )}
+        >
+            <div className="min-w-0">
                 <button
                     type="button"
-                    onClick={() => onEdit(project)}
-                    className="flex min-w-0 items-center gap-2.5 text-left hover:underline"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onEdit(project);
+                    }}
+                    className="flex max-w-full items-center gap-2.5 text-left outline-none focus-visible:underline"
                 >
                     <span
                         aria-hidden
@@ -274,49 +314,38 @@ function ProjectRow({
                         </span>
                     )}
                 </button>
-            </TableCell>
 
-            <TableCell className="text-muted-foreground">
-                {project.client.shortName ?? project.client.name}
-            </TableCell>
+                <p className="mt-1 flex items-center gap-1.5 pl-5 text-xs text-muted-foreground">
+                    <span
+                        className={cn(
+                            "flex items-center gap-1",
+                            billable && "text-emerald-400",
+                        )}
+                    >
+                        <CircleDollarSign className="size-3" />
+                        {billable ? "Billable" : "Non-billable"}
+                    </span>
+                    ·
+                    <span className="tabular-nums">
+                        {summary.entryCount}{" "}
+                        {summary.entryCount === 1 ? "entry" : "entries"}
+                    </span>
+                </p>
+            </div>
 
-            <TableCell>
-                <span
-                    className={cn(
-                        "flex items-center gap-1.5 text-xs",
-                        billable ? "text-emerald-400" : "text-muted-foreground",
-                    )}
-                >
-                    <CircleDollarSign className="size-3.5" />
-                    {billable ? "Billable" : "Non-billable"}
-                </span>
-            </TableCell>
+            <div className="col-span-3 row-start-2 min-w-0 pl-5 md:col-span-1 md:col-start-2 md:row-start-1 md:pl-0">
+                <BucketChips project={project} onEdit={onEdit} />
+            </div>
 
-            <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
-                {project.polarisTask ?? "—"}
-            </TableCell>
-
-            <TableCell
-                className="hidden text-xs text-muted-foreground md:table-cell"
-                title={
-                    summary.lastTrackedAt
-                        ? `Last tracked ${format(new Date(summary.lastTrackedAt), "d MMM yyyy")}`
-                        : "Never tracked"
-                }
-            >
-                {format(new Date(project.createdAt), "d MMM yyyy")}
-            </TableCell>
-
-            <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                {summary.entryCount}
-            </TableCell>
-
-            <TableCell className="text-right">
+            <div className="text-right md:col-start-3">
                 <span className="font-mono text-sm font-medium tabular-nums">
                     {formatMinutesAsHours(summary.totalMinutes)}
+                    <span className="ml-0.5 text-xs text-muted-foreground">
+                        h
+                    </span>
                 </span>
 
-                <span className="block text-[0.625rem] text-muted-foreground">
+                <span className="block text-[0.6875rem] text-muted-foreground">
                     {summary.lastTrackedAt
                         ? formatDistanceToNowStrict(
                               new Date(summary.lastTrackedAt),
@@ -324,9 +353,9 @@ function ProjectRow({
                           )
                         : "never"}
                 </span>
-            </TableCell>
+            </div>
 
-            <TableCell>
+            <div onClick={(event) => event.stopPropagation()}>
                 <DropdownMenu>
                     <DropdownMenuTrigger
                         render={
@@ -380,8 +409,103 @@ function ProjectRow({
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </TableCell>
-        </TableRow>
+            </div>
+        </li>
+    );
+}
+
+interface BucketChipsProps {
+    project: ProjectFieldsFragment;
+    onEdit: (project: ProjectFieldsFragment) => void;
+}
+
+/**
+ * Where the project's time goes in Polaris, one chip per bucket. A missing
+ * work task is the one that loses hours, so it is the one that stands out; a
+ * missing meetings task only matters if there are meetings, and an unset
+ * scrum task is the normal case.
+ */
+function BucketChips({ project, onEdit }: BucketChipsProps) {
+    const buckets = [
+        {
+            kind: "Work",
+            label: project.polarisTask,
+            id: project.polarisTaskId,
+        },
+        {
+            kind: "Meetings",
+            label: project.polarisMeetingTask,
+            id: project.polarisMeetingTaskId,
+        },
+        {
+            kind: "Scrums",
+            label: project.polarisScrumTask,
+            id: project.polarisScrumTaskId,
+        },
+    ];
+
+    function edit(event: React.MouseEvent) {
+        event.stopPropagation();
+        onEdit(project);
+    }
+
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {buckets.map((bucket) => {
+                const label = bucket.label?.trim();
+
+                if (label) {
+                    const { code, name } = splitTaskLabel(label);
+
+                    return (
+                        <span
+                            key={bucket.kind}
+                            title={`${bucket.kind} go to ${label}${
+                                bucket.id
+                                    ? `, Replicon task ${bucket.id}`
+                                    : ", matched by name"
+                            }`}
+                            className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border border-border/60 bg-background/40 px-2 text-xs"
+                        >
+                            <span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">
+                                {bucket.kind}
+                            </span>
+
+                            {code && (
+                                <span className="font-mono text-[0.6875rem] text-muted-foreground">
+                                    {code}
+                                </span>
+                            )}
+
+                            <span className="truncate">{name}</span>
+                        </span>
+                    );
+                }
+
+                if (bucket.kind === "Scrums" || project.archived) {
+                    return null;
+                }
+
+                return (
+                    <button
+                        key={bucket.kind}
+                        type="button"
+                        onClick={edit}
+                        className={cn(
+                            "inline-flex h-6 items-center gap-1 rounded-md border border-dashed px-2 text-xs transition-colors",
+                            bucket.kind === "Work"
+                                ? "border-amber-500/50 text-amber-300 hover:bg-amber-500/10"
+                                : "border-border text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        <Plus className="size-3" />
+                        {bucket.kind === "Work"
+                            ? "Polaris task"
+                            : bucket.kind}
+                    </button>
+                );
+            })}
+        </div>
     );
 }
 
@@ -438,11 +562,15 @@ function matchesSearch(summary: Summary, search: string): boolean {
         return true;
     }
 
+    const { project } = summary;
+
     const haystack = [
-        summary.project.name,
-        summary.project.client.name,
-        summary.project.client.shortName ?? "",
-        summary.project.polarisTask ?? "",
+        project.name,
+        project.client.name,
+        project.client.shortName ?? "",
+        project.polarisTask ?? "",
+        project.polarisMeetingTask ?? "",
+        project.polarisScrumTask ?? "",
     ]
         .join(" ")
         .toLowerCase();
@@ -450,22 +578,64 @@ function matchesSearch(summary: Summary, search: string): boolean {
     return haystack.includes(term);
 }
 
-function sortSummaries(summaries: Summary[], mode: SortMode): Summary[] {
-    return [...summaries].sort((a, b) => {
+function compareSummaries(a: Summary, b: Summary, mode: SortMode): number {
+    if (mode === "tracked") {
+        return b.totalMinutes - a.totalMinutes;
+    }
+
+    if (mode === "newest") {
+        return (
+            new Date(b.project.createdAt).getTime() -
+            new Date(a.project.createdAt).getTime()
+        );
+    }
+
+    return a.project.name.localeCompare(b.project.name);
+}
+
+/**
+ * Projects under their client, which is how they are thought of - "the
+ * Gardner ones" - and how Polaris lists them. The sort orders both levels:
+ * clients by their own total or newest project, projects within each.
+ */
+function groupByClient(summaries: Summary[], mode: SortMode): ClientGroup[] {
+    const groups = new Map<string, ClientGroup>();
+
+    for (const summary of summaries) {
+        const { client } = summary.project;
+        let group = groups.get(client.id);
+
+        if (!group) {
+            group = {
+                id: client.id,
+                name: client.name,
+                summaries: [],
+                totalMinutes: 0,
+            };
+
+            groups.set(client.id, group);
+        }
+
+        group.summaries.push(summary);
+        group.totalMinutes += summary.totalMinutes;
+    }
+
+    const list = [...groups.values()];
+
+    for (const group of list) {
+        group.summaries.sort((a, b) => compareSummaries(a, b, mode));
+    }
+
+    return list.sort((a, b) => {
         if (mode === "tracked") {
             return b.totalMinutes - a.totalMinutes;
         }
 
         if (mode === "newest") {
-            return (
-                new Date(b.project.createdAt).getTime() -
-                new Date(a.project.createdAt).getTime()
-            );
+            // Already sorted newest first within the group.
+            return compareSummaries(a.summaries[0], b.summaries[0], mode);
         }
 
-        return (
-            a.project.client.name.localeCompare(b.project.client.name) ||
-            a.project.name.localeCompare(b.project.name)
-        );
+        return a.name.localeCompare(b.name);
     });
 }

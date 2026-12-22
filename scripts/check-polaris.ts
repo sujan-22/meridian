@@ -5,7 +5,11 @@
  *
  * Pure functions only - no database, no network.
  */
-import { buildPolarisGrid } from "../src/lib/polaris";
+import {
+    buildPolarisGrid,
+    isScrum,
+    nextPolarisBucket,
+} from "../src/lib/polaris";
 import type { TimesheetEntry } from "../src/lib/timesheet";
 
 let failed = 0;
@@ -205,6 +209,162 @@ function entry(
         grid.rows.find((r) => r.kind === "work")?.taskId === "10894" &&
             grid.rows.find((r) => r.kind === "meeting")?.taskId === "10890",
         grid.rows.map((r) => `${r.kind}=${r.taskId}`).join(" "),
+    );
+}
+
+// Scrums go to a task of their own where the project has one.
+{
+    const withScrums = {
+        ...gardner,
+        polarisTaskId: "10894",
+        polarisMeetingTaskId: "10890",
+        polarisScrumTask: "0220 - Scrum Meetings",
+        polarisScrumTaskId: "10891",
+    };
+
+    const grid = buildPolarisGrid([
+        entry({ minutes: 60, day: "2026-08-24", project: withScrums }),
+        entry({
+            minutes: 15,
+            day: "2026-08-24",
+            kind: "MEETING",
+            description: "Gardner weekly scrum",
+            project: withScrums,
+        }),
+        entry({
+            minutes: 15,
+            day: "2026-08-25",
+            kind: "MEETING",
+            description: "Sprint planning",
+            project: withScrums,
+        }),
+        entry({
+            minutes: 30,
+            day: "2026-08-25",
+            kind: "MEETING",
+            description: "Call with Gardner about the release",
+            project: withScrums,
+        }),
+    ]);
+
+    const task = (label: string) => grid.rows.find((r) => r.task === label);
+
+    check(
+        "a scrum books to the scrum task, with its id",
+        task("0220 - Scrum Meetings")?.taskId === "10891" &&
+            task("0220 - Scrum Meetings")?.totalHours === 0.5,
+        grid.rows.map((r) => `${r.task}=${r.totalHours}`).join(" | "),
+    );
+    check(
+        "any other meeting still books to the meetings task",
+        task("0200 - Meetings")?.taskId === "10890" &&
+            task("0200 - Meetings")?.totalHours === 0.5,
+    );
+    check(
+        "and work to the work task",
+        task("1500 - Ongoing Support")?.totalHours === 1,
+    );
+    check("nothing is left without a row", grid.unmappable.length === 0);
+
+    // Without a scrum task a scrum is just a meeting, as it always was.
+    const plain = buildPolarisGrid([
+        entry({
+            minutes: 15,
+            day: "2026-08-24",
+            kind: "MEETING",
+            description: "Daily stand-up",
+        }),
+    ]);
+
+    check(
+        "a project without a scrum task books scrums with its meetings",
+        plain.rows.length === 1 && plain.rows[0].task === "0200 - Meetings",
+        plain.rows.map((r) => r.task).join(" | "),
+    );
+
+    // Nor does a scrum task stand in for a missing meetings task.
+    const onlyScrums = buildPolarisGrid([
+        entry({
+            minutes: 15,
+            day: "2026-08-24",
+            kind: "MEETING",
+            description: "Release review",
+            project: { ...withScrums, polarisMeetingTask: null },
+        }),
+    ]);
+
+    check(
+        "a meeting that isn't a scrum is not filed under scrums",
+        onlyScrums.rows.length === 0 &&
+            onlyScrums.unmappable[0]?.missing === "meeting",
+    );
+
+    const scrums = [
+        "Gardner Scrum",
+        "Daily stand-up",
+        "standup",
+        "Stand up",
+        "Sprint planning",
+        "Sprint 42 review",
+        "Retro",
+        "Retrospective",
+        "Backlog refinement",
+        "Daily",
+    ];
+    const notScrums = [
+        "Call with Gardner",
+        "Design review",
+        "Release planning",
+        "Standards discussion",
+        "Upgrade retrofit",
+    ];
+
+    check(
+        "scrum ceremonies are recognised by name",
+        scrums.every((description) => isScrum({ description })),
+        scrums.filter((description) => !isScrum({ description })).join(", "),
+    );
+    check(
+        "and other meetings are not",
+        notScrums.every((description) => !isScrum({ description })),
+        notScrums.filter((description) => isScrum({ description })).join(", "),
+    );
+}
+
+// A bucket's id belongs to the label it was picked with.
+{
+    const current = { label: "1500 - Ongoing Support", id: "10894" };
+
+    check(
+        "a bucket left out of an update is left alone",
+        nextPolarisBucket(undefined, undefined, current) === undefined,
+    );
+    check(
+        "the same label keeps its id",
+        nextPolarisBucket("1500 - Ongoing Support", undefined, current)?.id ===
+            "10894",
+    );
+    check(
+        "a label edited by hand drops the old id",
+        nextPolarisBucket("1510 - Issue Resolution", undefined, current)?.id ===
+            null,
+    );
+    check(
+        "a label picked with an id takes that id",
+        nextPolarisBucket("1510 - Issue Resolution", "12463", current)?.id ===
+            "12463",
+    );
+    check(
+        "an id that isn't Replicon's is not kept",
+        nextPolarisBucket("1510 - Issue Resolution", "urn:x", current)?.id ===
+            null,
+    );
+
+    const cleared = nextPolarisBucket("  ", "10894", current);
+
+    check(
+        "clearing the label clears the id",
+        cleared?.label === null && cleared.id === null,
     );
 }
 

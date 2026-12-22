@@ -78,6 +78,7 @@ check("nor a running timer", !canSplitAround({ ...work, endedAt: null }, at("10:
         defaultBillingType: "BILLABLE",
         polarisTask: null,
         polarisMeetingTask: null,
+        polarisScrumTask: null,
         client: { id: "c1", name: "Gardner Inc.", shortName: "Gardner" },
     };
 

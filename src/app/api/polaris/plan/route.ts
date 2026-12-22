@@ -1,3 +1,6 @@
+import { after } from "next/server";
+
+import { rememberPolarisTasks } from "@/db/queries/polaris-tasks";
 import { findEntriesBetween } from "@/db/queries/time-entries";
 import { buildPolarisGrid } from "@/lib/polaris";
 import { preflight, reply, toTimesheetEntry } from "@/lib/polaris-api";
@@ -86,10 +89,24 @@ export async function POST(request: Request) {
         .map(toTimesheetEntry)
         .filter((entry) => inWeek.has(dayOf(new Date(entry.startedAt))));
 
+    const tasks = parseRepliconTasks(body.tasks);
+
+    // What the week showed of Replicon's tasks becomes the list a project's
+    // buckets are picked from. That is bookkeeping, so the plan doesn't wait
+    // for it, and a failure to keep it costs the list an update and nothing
+    // else.
+    after(async () => {
+        try {
+            await rememberPolarisTasks(userId, tasks);
+        } catch (error) {
+            console.error("Could not keep the Polaris tasks", error);
+        }
+    });
+
     const plan = planPolarisFill({
         grid: buildPolarisGrid(entries, dayOf),
         week: parseRepliconCells(body.groups),
-        tasks: parseRepliconTasks(body.tasks),
+        tasks,
         user,
         days,
         ticketFieldId,

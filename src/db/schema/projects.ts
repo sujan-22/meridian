@@ -57,6 +57,16 @@ export const projects = pgTable(
 
         polarisMeetingTaskId: text("polaris_meeting_task_id"),
 
+        /**
+         * Where scrum ceremonies go, when the project keeps them apart from
+         * its other meetings - Gardner books a stand-up to "0220 - Scrum
+         * Meetings" and a call with the client to "0200 - Meetings". Left
+         * empty, a scrum is just another meeting.
+         */
+        polarisScrumTask: text("polaris_scrum_task"),
+
+        polarisScrumTaskId: text("polaris_scrum_task_id"),
+
         archived: boolean("archived").default(false).notNull(),
 
         createdAt: timestamp("created_at", {

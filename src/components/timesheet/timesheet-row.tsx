@@ -5,6 +5,7 @@ import { Check, CircleDollarSign, Copy, Hash, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatTimeOfDay } from "@/lib/dates";
 import { formatMinutesAsHours } from "@/lib/duration";
+import { bucketFor, taskFor } from "@/lib/polaris";
 import {
     portionMinutes,
     type TimesheetEntry,
@@ -106,10 +107,7 @@ export function TimesheetRow({
                             #{row.ticketNumber}
                         </span>
                     ) : row.isMeeting ? (
-                        <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-foreground/80">
-                            <Users className="size-3" />
-                            Meeting
-                        </span>
+                        <MeetingBadge entry={row.entries[0]} />
                     ) : null}
 
                     {row.portion === "nonBillable" ? (
@@ -195,5 +193,31 @@ function CopyButton({ label, icon, copied, onClick }: CopyButtonProps) {
 
             {copied ? "Copied" : label}
         </Button>
+    );
+}
+
+/**
+ * A meeting, or a scrum when the project books those somewhere of their own -
+ * the two land on different rows in Polaris, so the line says which.
+ */
+function MeetingBadge({ entry }: { entry: TimesheetEntry | undefined }) {
+    if (!entry) {
+        return null;
+    }
+
+    const task = taskFor(entry);
+
+    return (
+        <span
+            title={
+                task
+                    ? `Goes to ${task} in Polaris`
+                    : "This project has no Polaris task for meetings"
+            }
+            className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-foreground/80"
+        >
+            <Users className="size-3" />
+            {bucketFor(entry) === "scrum" ? "Scrum" : "Meeting"}
+        </span>
     );
 }

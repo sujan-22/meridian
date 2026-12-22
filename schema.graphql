@@ -54,7 +54,11 @@ input CreateProjectInput {
   defaultBillingType: BillingType
   name: String!
   polarisMeetingTask: String
+  polarisMeetingTaskId: String
+  polarisScrumTask: String
+  polarisScrumTaskId: String
   polarisTask: String
+  polarisTaskId: String
 }
 
 input CreateTimeEntryInput {
@@ -146,6 +150,14 @@ type PolarisFillStatus {
   lastUsedAt: DateTime
 }
 
+type PolarisTask {
+  clientName: String
+  id: ID!
+  label: String!
+  projectName: String
+  seenAt: DateTime!
+}
+
 type Preferences {
   calendarZoom: Int!
   dailyTargetMinutes: Int!
@@ -165,7 +177,11 @@ type Project {
   id: ID!
   name: String!
   polarisMeetingTask: String
+  polarisMeetingTaskId: String
+  polarisScrumTask: String
+  polarisScrumTaskId: String
   polarisTask: String
+  polarisTaskId: String
 }
 
 type ProjectSummary {
@@ -185,6 +201,7 @@ type Query {
   entries(from: DateTime!, to: DateTime!): [TimeEntry!]!
   health: String!
   polarisFillStatus: PolarisFillStatus!
+  polarisTasks: [PolarisTask!]!
   preferences: Preferences!
   projectSummaries(includeArchived: Boolean = false): [ProjectSummary!]!
   projects(includeArchived: Boolean = false): [Project!]!
@@ -287,7 +304,11 @@ input UpdateProjectInput {
   defaultBillingType: BillingType
   name: String
   polarisMeetingTask: String
+  polarisMeetingTaskId: String
+  polarisScrumTask: String
+  polarisScrumTaskId: String
   polarisTask: String
+  polarisTaskId: String
 }
 
 input UpdateTimeEntryInput {

@@ -10,6 +10,7 @@ import {
 import { clientRef } from "./types/client";
 import { entryKindRef } from "./types/entry-kind";
 import { polarisFillKeyRef, polarisFillStatusRef } from "./types/polaris-fill";
+import { polarisTaskRef } from "./types/polaris-task";
 import { preferencesRef } from "./types/preferences";
 import { projectRef } from "./types/project";
 import { projectSummaryRef } from "./types/project-summary";
@@ -32,6 +33,7 @@ export function createRefs(builder: AppBuilder) {
     const Preferences = preferencesRef(builder);
     const PolarisFillStatus = polarisFillStatusRef(builder);
     const PolarisFillKey = polarisFillKeyRef(builder, { PolarisFillStatus });
+    const PolarisTask = polarisTaskRef(builder);
     const TimesheetWeek = timesheetWeekRef(builder);
 
     const Project = projectRef(builder, { BillingType, Client });
@@ -55,6 +57,7 @@ export function createRefs(builder: AppBuilder) {
         Client,
         PolarisFillKey,
         PolarisFillStatus,
+        PolarisTask,
         Preferences,
         Project,
         ProjectSummary,

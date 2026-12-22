@@ -37,6 +37,7 @@ export interface ProjectPatch {
     defaultBillingType?: Project["defaultBillingType"];
     polarisTask?: string | null;
     polarisMeetingTask?: string | null;
+    polarisScrumTask?: string | null;
     client?: { id?: string; name?: string; shortName?: string | null };
 }
 
@@ -172,6 +173,7 @@ export function newEntry(
             defaultBillingType: project.defaultBillingType,
             polarisTask: project.polarisTask,
             polarisMeetingTask: project.polarisMeetingTask,
+            polarisScrumTask: project.polarisScrumTask,
             client,
         },
     };

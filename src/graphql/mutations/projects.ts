@@ -4,6 +4,7 @@ import { GraphQLError } from "graphql";
 import { db } from "@/db";
 import { clients, projects } from "@/db/schema";
 import { countProjectEntries, findProjectById } from "@/db/queries/projects";
+import { nextPolarisBucket as bucket } from "@/lib/polaris";
 
 import type { AppBuilder } from "../builder";
 import type { Refs } from "../refs";
@@ -49,7 +50,11 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
             color: t.string(),
             defaultBillingType: t.field({ type: refs.BillingType }),
             polarisTask: t.string(),
+            polarisTaskId: t.string(),
             polarisMeetingTask: t.string(),
+            polarisMeetingTaskId: t.string(),
+            polarisScrumTask: t.string(),
+            polarisScrumTaskId: t.string(),
         }),
     });
 
@@ -60,7 +65,11 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
             color: t.string(),
             defaultBillingType: t.field({ type: refs.BillingType }),
             polarisTask: t.string(),
+            polarisTaskId: t.string(),
             polarisMeetingTask: t.string(),
+            polarisMeetingTaskId: t.string(),
+            polarisScrumTask: t.string(),
+            polarisScrumTaskId: t.string(),
             archived: t.boolean(),
         }),
     });
@@ -115,6 +124,16 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
                     throw new GraphQLError("A project name is required");
                 }
 
+                const work = bucket(input.polarisTask, input.polarisTaskId);
+                const meeting = bucket(
+                    input.polarisMeetingTask,
+                    input.polarisMeetingTaskId,
+                );
+                const scrum = bucket(
+                    input.polarisScrumTask,
+                    input.polarisScrumTaskId,
+                );
+
                 try {
                     const [created] = await db
                         .insert(projects)
@@ -125,9 +144,12 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
                             color: input.color?.trim() || null,
                             defaultBillingType:
                                 input.defaultBillingType ?? "non_billable",
-                            polarisTask: input.polarisTask?.trim() || null,
-                            polarisMeetingTask:
-                                input.polarisMeetingTask?.trim() || null,
+                            polarisTask: work?.label ?? null,
+                            polarisTaskId: work?.id ?? null,
+                            polarisMeetingTask: meeting?.label ?? null,
+                            polarisMeetingTaskId: meeting?.id ?? null,
+                            polarisScrumTask: scrum?.label ?? null,
+                            polarisScrumTaskId: scrum?.id ?? null,
                         })
                         .returning({ id: projects.id });
 
@@ -153,7 +175,28 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
                 const id = String(args.id);
                 const { input } = args;
 
-                await loadOrThrow(ctx.userId, id);
+                const current = await loadOrThrow(ctx.userId, id);
+
+                const work = bucket(input.polarisTask, input.polarisTaskId, {
+                    label: current.polarisTask,
+                    id: current.polarisTaskId,
+                });
+                const meeting = bucket(
+                    input.polarisMeetingTask,
+                    input.polarisMeetingTaskId,
+                    {
+                        label: current.polarisMeetingTask,
+                        id: current.polarisMeetingTaskId,
+                    },
+                );
+                const scrum = bucket(
+                    input.polarisScrumTask,
+                    input.polarisScrumTaskId,
+                    {
+                        label: current.polarisScrumTask,
+                        id: current.polarisScrumTaskId,
+                    },
+                );
 
                 try {
                     await db
@@ -176,10 +219,19 @@ export function registerProjectMutations(builder: AppBuilder, refs: Refs) {
                                 defaultBillingType: input.defaultBillingType,
                             }),
 
-                            ...(input.polarisTask !== undefined && {
-                                polarisTask: input.polarisTask?.trim() || null,
-                                polarisMeetingTask:
-                                    input.polarisMeetingTask?.trim() || null,
+                            ...(work && {
+                                polarisTask: work.label,
+                                polarisTaskId: work.id,
+                            }),
+
+                            ...(meeting && {
+                                polarisMeetingTask: meeting.label,
+                                polarisMeetingTaskId: meeting.id,
+                            }),
+
+                            ...(scrum && {
+                                polarisScrumTask: scrum.label,
+                                polarisScrumTaskId: scrum.id,
                             }),
 
                             ...(input.archived != null && {
