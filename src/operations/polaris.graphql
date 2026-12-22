@@ -1,0 +1,26 @@
+fragment PolarisFillStatusFields on PolarisFillStatus {
+    hasKey
+    createdAt
+    lastUsedAt
+}
+
+query PolarisFillStatus {
+    polarisFillStatus {
+        ...PolarisFillStatusFields
+    }
+}
+
+mutation CreatePolarisFillKey {
+    createPolarisFillKey {
+        key
+        status {
+            ...PolarisFillStatusFields
+        }
+    }
+}
+
+mutation RevokePolarisFillKey {
+    revokePolarisFillKey {
+        ...PolarisFillStatusFields
+    }
+}

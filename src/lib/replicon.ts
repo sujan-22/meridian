@@ -97,6 +97,111 @@ function unitOfWorkId(index: number): string {
     return `Meridian.Transfer_${Date.now()}_${index}`;
 }
 
+/** One filled cell, as `PutTimeEntryRevisionGroup` takes it. */
+export interface RevisionGroupCell {
+    /**
+     * The cell's own id. A new one creates the cell; an existing one - the
+     * placeholder a copied week leaves, or a cell filled before - replaces
+     * it, which is what makes a second run an update rather than a copy.
+     */
+    groupId: string;
+    taskId: string;
+    rowNumber: number;
+    /** `YYYY-MM-DD`. */
+    day: string;
+    hours: number;
+    billable: boolean;
+    comment: string;
+    ticketNumber: string | null;
+    /**
+     * The rate a billable cell carries. Left out, it is the project's own
+     * rate; `null` sends none, which is how some copied rows arrive and how
+     * they are written back.
+     */
+    billingRateUri?: string | null;
+}
+
+/**
+ * The request body for one cell, key for key what Replicon's own client
+ * sends - including what it leaves out: a non-billable cell carries no rate,
+ * and a cell with no comment carries no comment key at all.
+ */
+export function revisionGroupBody(
+    config: RepliconConfig,
+    cell: RevisionGroupCell,
+    index: number,
+) {
+    const comment = cell.comment.trim();
+    const rate = !cell.billable
+        ? null
+        : cell.billingRateUri === undefined
+          ? (config.billingRateUri ?? DEFAULT_BILLING_RATE)
+          : cell.billingRateUri;
+
+    return {
+        timeEntryRevisionGroup: {
+            target: {
+                parameterCorrelationId: correlationId(),
+                uri: `urn:replicon-tenant:${config.tenant}:time-entry-revision-group:${cell.groupId}`,
+            },
+            user: {
+                uri: `urn:replicon-tenant:${config.tenant}:user:${config.userId}`,
+            },
+            interval: interval(cell.hours),
+            timeAllocationTypeUris: [
+                "urn:replicon:time-allocation-type:attendance",
+                "urn:replicon:time-allocation-type:project",
+            ],
+            entryDate: entryDate(cell.day),
+            customMetadata: [
+                ...(rate
+                    ? [
+                          {
+                              keyUri: "urn:replicon:time-entry-metadata-key:billing-rate",
+                              value: { uri: rate },
+                          },
+                      ]
+                    : []),
+                {
+                    keyUri: "urn:replicon:time-entry-metadata-key:is-billable",
+                    value: { bool: cell.billable },
+                },
+                {
+                    keyUri: "urn:replicon:time-entry-metadata-key:task",
+                    value: { uri: taskUri(config.tenant, cell.taskId) },
+                },
+                ...(comment
+                    ? [
+                          {
+                              keyUri: "urn:replicon:time-entry-metadata-key:comments",
+                              value: { text: comment },
+                          },
+                      ]
+                    : []),
+                {
+                    keyUri: "urn:replicon:widget-ui-metadata-key:row-number",
+                    value: { number: cell.rowNumber },
+                },
+            ],
+            // The ticket is an extension field, not metadata.
+            extensionFieldValues: cell.ticketNumber
+                ? [
+                      {
+                          definition: {
+                              uri: `urn:replicon-tenant:${config.tenant}:object-extension-tag-definition:${config.ticketFieldId}`,
+                          },
+                          numericValue: null,
+                          textValue: cell.ticketNumber,
+                          tag: null,
+                          jsonValue: null,
+                      },
+                  ]
+                : [],
+        },
+        unitOfWorkId: unitOfWorkId(index),
+    };
+}
+
 /**
  * Turns a week's grid into the requests that would fill it in.
  *
@@ -137,75 +242,20 @@ export function buildRepliconPlan(
 
             requests.push({
                 summary: `${cell.day}  ${cell.hours.toFixed(2)}h  ${describe(row)}`,
-                body: {
-                    timeEntryRevisionGroup: {
-                        target: {
-                            parameterCorrelationId: correlationId(),
-                            uri: `urn:replicon-tenant:${config.tenant}:time-entry-revision-group:${newRevisionGroupId()}`,
-                        },
-                        user: {
-                            uri: `urn:replicon-tenant:${config.tenant}:user:${config.userId}`,
-                        },
-                        interval: interval(cell.hours),
-                        timeAllocationTypeUris: [
-                            "urn:replicon:time-allocation-type:attendance",
-                            "urn:replicon:time-allocation-type:project",
-                        ],
-                        entryDate: entryDate(cell.day),
-                        customMetadata: [
-                            // Only billable time carries a rate, matching what
-                            // Replicon's own client sends.
-                            ...(row.billing === "Billable"
-                                ? [
-                                      {
-                                          keyUri: "urn:replicon:time-entry-metadata-key:billing-rate",
-                                          value: {
-                                              uri:
-                                                  config.billingRateUri ??
-                                                  DEFAULT_BILLING_RATE,
-                                          },
-                                      },
-                                  ]
-                                : []),
-                            {
-                                keyUri: "urn:replicon:time-entry-metadata-key:is-billable",
-                                value: { bool: row.billing === "Billable" },
-                            },
-                            {
-                                keyUri: "urn:replicon:time-entry-metadata-key:task",
-                                value: {
-                                    uri: taskUri(
-                                        config.tenant,
-                                        placement.taskId,
-                                    ),
-                                },
-                            },
-                            {
-                                keyUri: "urn:replicon:time-entry-metadata-key:comments",
-                                value: { text: row.comment },
-                            },
-                            {
-                                keyUri: "urn:replicon:widget-ui-metadata-key:row-number",
-                                value: { number: placement.rowNumber },
-                            },
-                        ],
-                        // The ticket is an extension field, not metadata.
-                        extensionFieldValues: row.ticketNumber
-                            ? [
-                                  {
-                                      definition: {
-                                          uri: `urn:replicon-tenant:${config.tenant}:object-extension-tag-definition:${config.ticketFieldId}`,
-                                      },
-                                      numericValue: null,
-                                      textValue: row.ticketNumber,
-                                      tag: null,
-                                      jsonValue: null,
-                                  },
-                              ]
-                            : [],
+                body: revisionGroupBody(
+                    config,
+                    {
+                        groupId: newRevisionGroupId(),
+                        taskId: placement.taskId,
+                        rowNumber: placement.rowNumber,
+                        day: cell.day,
+                        hours: cell.hours,
+                        billable: row.billing === "Billable",
+                        comment: row.comment,
+                        ticketNumber: row.ticketNumber,
                     },
-                    unitOfWorkId: unitOfWorkId(index),
-                },
+                    index,
+                ),
             });
 
             index += 1;

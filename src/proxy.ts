@@ -25,6 +25,12 @@ export function proxy(request: NextRequest) {
         request.cookies.get(ACCESS_COOKIE)?.value,
     );
 
+    // The Polaris fill button calls these from Replicon's page, which
+    // carries none of Meridian's cookies. They check a key of their own.
+    if (pathname.startsWith("/api/polaris/")) {
+        return NextResponse.next();
+    }
+
     if (pathname.startsWith("/api/auth")) {
         // Starting an OAuth flow is the one thing here that creates an
         // account, so it needs the code as much as any page does. The rest -
@@ -88,7 +94,10 @@ export const config = {
          * reachable without them: left in, the proxy answers the background's
          * request with a redirect to the sign-in page and the page loads
          * without its own background. They are decoration, not data.
+         *
+         * So is the fill button's script: Replicon's page loads it, with no
+         * cookies of Meridian's, and it holds nothing until given a key.
          */
-        "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|logo.png|manifest.webmanifest|robots.txt|sitemap.xml).*)",
+        "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|logo.png|manifest.webmanifest|robots.txt|sitemap.xml|polaris-fill.js).*)",
     ],
 };

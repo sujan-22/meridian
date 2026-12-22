@@ -91,6 +91,123 @@ function entry(
     );
 }
 
+// Each day's cell carries that day's own account, in the order it was done.
+{
+    const grid = buildPolarisGrid([
+        entry({
+            minutes: 120,
+            day: "2026-08-24",
+            ticketNumber: "14222",
+            startedAt: "2026-08-24T13:00:00",
+            description: "Gardner 14222 - test the dialogs",
+        }),
+        entry({
+            minutes: 60,
+            day: "2026-08-24",
+            ticketNumber: "14222",
+            startedAt: "2026-08-24T09:00:00",
+            description: "Gardner 14222 - build the dialogs",
+        }),
+        entry({
+            minutes: 30,
+            day: "2026-08-24",
+            ticketNumber: "14222",
+            startedAt: "2026-08-24T15:30:00",
+            description: "Gardner 14222 - build the dialogs",
+        }),
+        entry({
+            minutes: 60,
+            day: "2026-08-25",
+            ticketNumber: "14222",
+            description: "Gardner 14222 - fix review notes",
+        }),
+    ]);
+
+    const [monday, tuesday] = grid.rows[0].cells;
+
+    check(
+        "a cell's comment is that day's work, earliest first",
+        monday.comment ===
+            "Gardner 14222 - build the dialogs\n\nGardner 14222 - test the dialogs",
+        JSON.stringify(monday.comment),
+    );
+    check(
+        "a description repeated in the day is written once",
+        monday.comment.split("build the dialogs").length === 2,
+    );
+    check(
+        "the next day's cell says only what happened that day",
+        tuesday.comment === "Gardner 14222 - fix review notes",
+        JSON.stringify(tuesday.comment),
+    );
+    check(
+        "the row identity still comes from the project",
+        grid.rows[0].projectId === "p-gardner" &&
+            grid.rows[0].kind === "work" &&
+            grid.rows[0].clientShortName === "Gardner",
+    );
+}
+
+// The day comes from the clock it is asked to read, not the machine's.
+{
+    const late = entry({
+        minutes: 60,
+        day: "2026-08-24",
+        startedAt: "2026-08-25T02:30:00Z",
+    });
+
+    const toronto = buildPolarisGrid([late], (date) =>
+        new Intl.DateTimeFormat("en-CA", {
+            timeZone: "America/Toronto",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).format(date),
+    );
+    const utc = buildPolarisGrid([late], (date) =>
+        date.toISOString().slice(0, 10),
+    );
+
+    check(
+        "an evening's work stays on its own evening",
+        toronto.rows[0].cells[0].day === "2026-08-24",
+        toronto.rows[0].cells[0].day,
+    );
+    check(
+        "and lands on the next day only where it is already tomorrow",
+        utc.rows[0].cells[0].day === "2026-08-25",
+        utc.rows[0].cells[0].day,
+    );
+}
+
+// A recorded Replicon task id rides along with the row.
+{
+    const grid = buildPolarisGrid([
+        entry({
+            minutes: 60,
+            day: "2026-08-24",
+            project: { ...gardner, polarisTaskId: "10894" },
+        }),
+        entry({
+            minutes: 15,
+            day: "2026-08-24",
+            kind: "MEETING",
+            project: {
+                ...gardner,
+                polarisTaskId: "10894",
+                polarisMeetingTaskId: "10890",
+            },
+        }),
+    ]);
+
+    check(
+        "work carries the work task id, meetings the meetings one",
+        grid.rows.find((r) => r.kind === "work")?.taskId === "10894" &&
+            grid.rows.find((r) => r.kind === "meeting")?.taskId === "10890",
+        grid.rows.map((r) => `${r.kind}=${r.taskId}`).join(" "),
+    );
+}
+
 // Same ticket across days is one row with a cell per day.
 {
     const grid = buildPolarisGrid([
@@ -438,17 +555,47 @@ async function replayChecks() {
                 ticketValue: "14222",
             },
         },
+        {
+            // The first save of a cell typed into Replicon by hand, before a
+            // comment was added: the key is left out, not sent empty.
+            name: "non-billable, no comment",
+            hours: 1,
+            billing: "Non Billable" as const,
+            ticket: "14227",
+            rowNumber: 11,
+            comment: "",
+            captured: {
+                interval: {
+                    hours: { hours: 1, minutes: 0, seconds: 0 },
+                    timePair: null,
+                },
+                metadata: ["is-billable", "task", "row-number"],
+                isBillable: false,
+                ticketValue: "14227",
+            },
+        },
     ];
 
     for (const c of cases) {
         const row = {
             key: "k",
+            projectId: "p-gardner",
             clientName: "Gardner Inc.",
+            clientShortName: "Gardner",
             projectName: "Gardner - Ongoing Support",
+            kind: "work" as const,
             task: "1500 - Ongoing Support",
+            taskId: null,
             billing: c.billing,
             ticketNumber: c.ticket,
-            cells: [{ day: "2026-08-31", hours: c.hours, entryIds: ["e"] }],
+            cells: [
+                {
+                    day: "2026-08-31",
+                    hours: c.hours,
+                    entryIds: ["e"],
+                    comment: c.comment,
+                },
+            ],
             totalHours: c.hours,
             comment: c.comment,
             entered: false,
@@ -499,7 +646,7 @@ async function replayChecks() {
         );
         check(
             `replay (${c.name}): the comment is sent verbatim`,
-            meta.comments.text === c.comment,
+            c.comment ? meta.comments?.text === c.comment : !meta.comments,
         );
     }
 
@@ -510,13 +657,22 @@ async function replayChecks() {
             rows: [
                 {
                     key: "k",
+                    projectId: "p",
                     clientName: "c",
+                    clientShortName: null,
                     projectName: "p",
+                    kind: "meeting" as const,
                     task: "0220 - Scrum Meetings",
+                    taskId: null,
                     billing: "Non Billable" as const,
                     ticketNumber: null,
                     cells: [
-                        { day: "2026-08-31", hours: 0.25, entryIds: ["e"] },
+                        {
+                            day: "2026-08-31",
+                            hours: 0.25,
+                            entryIds: ["e"],
+                            comment: "CSBN: Self Service Portal Scrum",
+                        },
                     ],
                     totalHours: 0.25,
                     comment: "CSBN: Self Service Portal Scrum",

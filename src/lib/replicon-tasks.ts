@@ -124,7 +124,7 @@ export function parseRepliconTasks(payload: unknown): RepliconTask[] {
 }
 
 /** Comparable form: lower case, punctuation flattened. */
-function norm(value: string): string {
+export function norm(value: string): string {
     return value
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, " ")
@@ -136,6 +136,18 @@ const SUFFIXES = /\b(inc|corp|corporation|ltd|limited|llc|co|company|the)\b/g;
 
 function clientKey(value: string): string {
     return norm(value).replace(SUFFIXES, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * "copper state bolt nut" -> "csbn". People shorten a client to its
+ * initials, and Replicon spells it out.
+ */
+function initials(key: string): string {
+    return key
+        .split(" ")
+        .filter(Boolean)
+        .map((word) => word[0])
+        .join("");
 }
 
 /**
@@ -153,7 +165,26 @@ export function sameClient(task: RepliconTask, clientName: string): boolean {
         return false;
     }
 
-    return a === b || a.includes(b) || b.includes(a);
+    if (a === b || a.includes(b) || b.includes(a)) {
+        return true;
+    }
+
+    // "Copperstate" is "Copper State" with the space typed away.
+    const compactA = a.replace(/\s+/g, "");
+    const compactB = b.replace(/\s+/g, "");
+
+    if (
+        Math.min(compactA.length, compactB.length) >= 4 &&
+        (compactA.includes(compactB) || compactB.includes(compactA))
+    ) {
+        return true;
+    }
+
+    // Initials only stand for a name when there are enough of them to be
+    // distinctive: "CSBN" is Copper State Bolt & Nut, "CC" is anybody.
+    const short = b.replace(/\s+/g, "");
+
+    return short.length >= 3 && !b.includes(" ") && initials(a) === short;
 }
 
 /**

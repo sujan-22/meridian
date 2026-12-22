@@ -2,6 +2,7 @@ import { createBuilder } from "./builder";
 import { registerAccessMutations } from "./mutations/access";
 import { registerCalendarMutations } from "./mutations/calendar";
 import { registerImportMutations } from "./mutations/import";
+import { registerPolarisMutations } from "./mutations/polaris";
 import { registerPreferencesMutations } from "./mutations/preferences";
 import { registerProjectMutations } from "./mutations/projects";
 import { registerTimeEntryMutations } from "./mutations/time-entries";
@@ -10,6 +11,7 @@ import { registerTimesheetMutations } from "./mutations/timesheet";
 import { registerAccessQueries } from "./queries/access";
 import { registerCalendarQueries } from "./queries/calendar";
 import { registerCatalogQueries } from "./queries/catalog";
+import { registerPolarisQueries } from "./queries/polaris";
 import { registerTimeEntryQueries } from "./queries/time-entries";
 import { createRefs } from "./refs";
 
@@ -24,6 +26,7 @@ function buildSchema() {
     registerCatalogQueries(builder, refs);
     registerCalendarQueries(builder, refs);
     registerAccessQueries(builder, refs);
+    registerPolarisQueries(builder, refs);
     registerTimeEntryQueries(builder, refs);
     registerPreferencesMutations(builder, refs);
     registerProjectMutations(builder, refs);
@@ -33,6 +36,7 @@ function buildSchema() {
     registerImportMutations(builder, refs);
     registerCalendarMutations(builder, refs);
     registerAccessMutations(builder, refs);
+    registerPolarisMutations(builder, refs);
 
     return builder.toSchema();
 }

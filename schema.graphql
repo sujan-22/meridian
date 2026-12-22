@@ -112,6 +112,7 @@ type Mutation {
   clearTicketEstimate(projectId: ID!, ticketNumber: String!): TicketSummary!
   completeTimesheetWeek(weekEnd: Date!, weekStart: Date!): TimesheetWeek!
   createClient(input: CreateClientInput!): Client!
+  createPolarisFillKey: PolarisFillKey!
   createProject(input: CreateProjectInput!): Project!
   createTimeEntry(input: CreateTimeEntryInput!): TimeEntry!
   deleteProject(id: ID!): Boolean!
@@ -122,6 +123,7 @@ type Mutation {
   promoteCalendarEvent(id: ID!, projectId: ID): TimeEntry!
   reopenTimesheetWeek(weekEnd: Date!, weekStart: Date!): TimesheetWeek!
   revokeAccount(email: String!): Boolean!
+  revokePolarisFillKey: PolarisFillStatus!
   setTicketEstimate(input: SetTicketEstimateInput!): TicketSummary!
   splitTimeEntry(from: DateTime!, id: ID!, to: DateTime!): [TimeEntry!]!
   startTimer(input: StartTimerInput!): TimeEntry!
@@ -131,6 +133,17 @@ type Mutation {
   updatePreferences(input: UpdatePreferencesInput!): Preferences!
   updateProject(id: ID!, input: UpdateProjectInput!): Project!
   updateTimeEntry(id: ID!, input: UpdateTimeEntryInput!): TimeEntry!
+}
+
+type PolarisFillKey {
+  key: String!
+  status: PolarisFillStatus!
+}
+
+type PolarisFillStatus {
+  createdAt: DateTime
+  hasKey: Boolean!
+  lastUsedAt: DateTime
 }
 
 type Preferences {
@@ -171,6 +184,7 @@ type Query {
   descriptionSuggestions(limit: Int = 5, query: String!): [TimeEntry!]!
   entries(from: DateTime!, to: DateTime!): [TimeEntry!]!
   health: String!
+  polarisFillStatus: PolarisFillStatus!
   preferences: Preferences!
   projectSummaries(includeArchived: Boolean = false): [ProjectSummary!]!
   projects(includeArchived: Boolean = false): [Project!]!

@@ -3,6 +3,7 @@
 import { AccessPanel } from "@/components/settings/access-panel";
 import { CalendarPanel } from "@/components/settings/calendar-panel";
 import { ImportPanel } from "@/components/settings/import-panel";
+import { PolarisPanel } from "@/components/settings/polaris-panel";
 import { PreferencesForm } from "@/components/settings/preferences-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePreferences } from "@/hooks/use-preferences";
@@ -38,6 +39,8 @@ export function SettingsView() {
                     </div>
 
                     <div className="flex flex-col gap-4">
+                        <PolarisPanel />
+
                         <CalendarPanel />
 
                         <AccessPanel />

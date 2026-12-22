@@ -26,14 +26,26 @@ export interface PolarisCell {
     day: string;
     hours: number;
     entryIds: string[];
+    /**
+     * What goes in this cell's comment box: that day's descriptions, in the
+     * order the work was done, a blank line between them - which is how the
+     * timesheets typed in by hand read.
+     */
+    comment: string;
 }
 
 export interface PolarisRow {
     /** Stable across rebuilds, so a transfer can be resumed. */
     key: string;
+    projectId: string;
     clientName: string;
+    clientShortName: string | null;
     projectName: string;
+    /** Meetings and work on one project book to different tasks. */
+    kind: "work" | "meeting";
     task: string;
+    /** Replicon's own id for the task, when it has been recorded. */
+    taskId: string | null;
     billing: PolarisBilling;
     ticketNumber: string | null;
     cells: PolarisCell[];
@@ -64,6 +76,9 @@ function toHours(minutes: number): number {
     return Math.round((minutes / 60) * 100) / 100;
 }
 
+/** The day an instant falls on, as `YYYY-MM-DD`. */
+export type DayOf = (date: Date) => string;
+
 function dayKey(date: Date): string {
     return [
         date.getFullYear(),
@@ -89,6 +104,39 @@ function taskFor(entry: TimesheetEntry): string | null {
     return project.polarisTask?.trim() || null;
 }
 
+function taskIdFor(entry: TimesheetEntry): string | null {
+    const project = entry.project;
+
+    const id = isMeeting(entry)
+        ? project.polarisMeetingTaskId
+        : project.polarisTaskId;
+
+    return id?.trim() || null;
+}
+
+/**
+ * One day's comment. Unlike the row's, these keep the order the work was done
+ * in: a cell is read as an account of the day, not as a headline.
+ */
+function cellComment(
+    parts: ReadonlyArray<{ at: number; description: string }>,
+): string {
+    const ordered = [...parts].sort((a, b) => a.at - b.at);
+    const seen = new Set<string>();
+    const lines: string[] = [];
+
+    for (const part of ordered) {
+        const text = part.description.trim();
+
+        if (text && !seen.has(text)) {
+            seen.add(text);
+            lines.push(text);
+        }
+    }
+
+    return lines.join("\n\n");
+}
+
 /**
  * The comment for a row.
  *
@@ -107,8 +155,14 @@ function buildComment(descriptions: readonly string[]): string {
 
 const PORTIONS: readonly EntryPortion[] = ["billable", "nonBillable"];
 
+/**
+ * `dayOf` says which day an entry belongs to. It defaults to the clock this
+ * runs on, which is right in the browser; on a server it has to be the
+ * person's own timezone, or an evening's work lands on the next day.
+ */
 export function buildPolarisGrid(
     entries: readonly TimesheetEntry[],
+    dayOf: DayOf = dayKey,
 ): PolarisGrid {
     const rows = new Map<
         string,
@@ -117,7 +171,12 @@ export function buildPolarisGrid(
                 PolarisRow,
                 "cells" | "totalHours" | "comment" | "entered"
             >;
-            cells: Map<string, PolarisCell>;
+            cells: Map<
+                string,
+                Omit<PolarisCell, "comment"> & {
+                    parts: Array<{ at: number; description: string }>;
+                }
+            >;
             descriptions: string[];
             entered: boolean[];
         }
@@ -166,9 +225,14 @@ export function buildPolarisGrid(
                 bucket = {
                     row: {
                         key,
+                        projectId: entry.project.id,
                         clientName: entry.project.client.name,
+                        clientShortName:
+                            entry.project.client.shortName?.trim() || null,
                         projectName: entry.project.name,
+                        kind: isMeeting(entry) ? "meeting" : "work",
                         task,
+                        taskId: taskIdFor(entry),
                         billing,
                         ticketNumber: ticket,
                     },
@@ -180,17 +244,24 @@ export function buildPolarisGrid(
                 rows.set(key, bucket);
             }
 
-            const day = dayKey(new Date(entry.startedAt));
+            const started = new Date(entry.startedAt);
+            const day = dayOf(started);
             const cell = bucket.cells.get(day);
+            const part = {
+                at: started.getTime(),
+                description: entry.description,
+            };
 
             if (cell) {
                 cell.hours = toHours(cell.hours * 60 + minutes);
                 cell.entryIds.push(entry.id);
+                cell.parts.push(part);
             } else {
                 bucket.cells.set(day, {
                     day,
                     hours: toHours(minutes),
                     entryIds: [entry.id],
+                    parts: [part],
                 });
             }
 
@@ -200,9 +271,12 @@ export function buildPolarisGrid(
     }
 
     const built: PolarisRow[] = [...rows.values()].map((bucket) => {
-        const cells = [...bucket.cells.values()].sort((a, b) =>
-            a.day.localeCompare(b.day),
-        );
+        const cells: PolarisCell[] = [...bucket.cells.values()]
+            .sort((a, b) => a.day.localeCompare(b.day))
+            .map(({ parts, ...cell }) => ({
+                ...cell,
+                comment: cellComment(parts),
+            }));
 
         return {
             ...bucket.row,
